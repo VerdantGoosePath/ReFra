@@ -256,7 +256,7 @@ fun timelineScrollbarSettings(enabled: Boolean): ScrollbarSettings =
 fun <T : Media> rememberScrollbarSettings(
     headers: List<MediaItem.Header<T>>,
 ): ScrollbarSettings {
-    val enabled by remember(headers) { derivedStateOf { headers.size > 3 } }
+    val enabled by remember(headers) { derivedStateOf { headers.size > 3 && headers.none { it.key.startsWith("header_path_") } } }
     return remember(headers, enabled) { timelineScrollbarSettings(enabled) }
 }
 

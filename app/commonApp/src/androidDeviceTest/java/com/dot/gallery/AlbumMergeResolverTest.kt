@@ -97,6 +97,28 @@ class AlbumMergeResolverTest {
         assertFalse(merged.sourceAlbumIds.contains(merged.id))
     }
 
+    @Test
+    fun hierarchicalFoldersIncludeVirtualIntermediateAndPreserveRealIds() {
+        val volume = "/storage/emulated/0"
+        val root = album(1, volume, "Pictures/Trip/", 1)
+        val direct = album(2, volume, "Pictures/Trip/Day1/", 2)
+        val nested = album(3, volume, "Pictures/Trip/Day1/Edited/", 3)
+        val virtualLeaf = album(4, volume, "Pictures/Trip/Day2/Raw/", 4)
+        val unrelated = album(5, volume, "Pictures/TripExtra/Day2/", 5)
+        val raw = listOf(root, direct, nested, virtualLeaf, unrelated)
+        val roots = AlbumMergeResolver.mergeSubfolders(raw, listOf(config(root)))
+        val merged = roots.first { it.id == root.id }
+        val children = AlbumMergeResolver.immediateSubfolders(merged, raw)
+        assertEquals(listOf("Day1", "Day2"), children.map { it.label })
+        assertEquals(direct.id, children[0].id)
+        assertEquals(setOf(2L, 3L), children[0].sourceAlbumIds.toSet())
+        assertEquals(listOf(nested.id), AlbumMergeResolver.immediateSubfolders(children[0], raw).map { it.id })
+        val day2 = children[1]
+        assertTrue(AlbumMergeResolver.isVirtualAlbumId(day2.id))
+        assertEquals(day2.id, AlbumMergeResolver.hierarchyAlbum(day2.id, roots, raw)?.id)
+        assertEquals(listOf(virtualLeaf.id), AlbumMergeResolver.immediateSubfolders(day2, raw).map { it.id })
+    }
+
     private fun config(album: Album) = MergedSubfolderAlbum(
         id = album.id,
         folderKey = MergedSubfolderAlbum.folderKey(album.volume, album.relativePath),

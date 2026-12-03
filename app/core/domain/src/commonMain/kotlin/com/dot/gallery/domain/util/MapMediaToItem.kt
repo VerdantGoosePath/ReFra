@@ -85,7 +85,7 @@ suspend fun <T : Media> mapMediaToItem(
     }
     val hasCloudOverrides = cloudGroupKeyOverrides.isNotEmpty()
     groupedData.forEach { (date, data) ->
-        val dateHeader = MediaItem.Header<T>("header_$date", if (groupByPath) compactFolderPath(date) else date, data.mapTo(HashSet(data.size)) { it.id })
+        val dateHeader = MediaItem.Header<T>(if (groupByPath) "header_path_$date" else "header_$date", if (groupByPath) compactFolderPath(date) else date, data.mapTo(HashSet(data.size)) { it.id })
         headers.add(dateHeader)
         val groupedMedia = if (groupSimilarMedia) {
             // Use pre-computed override keys for cloud items so they group with local counterparts

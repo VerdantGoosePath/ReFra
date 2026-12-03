@@ -107,9 +107,10 @@ fun <T : Media> MediaImage(
     aspectRatio: Float = 1f,
     canClick: () -> Boolean,
     onMediaClick: (T) -> Unit,
-    onItemSelect: (T) -> Unit,
     fitThumbnail: Boolean = false,
+    onItemSelect: (T) -> Unit,
 ) {
+    val effectiveAspectRatio = if (fitThumbnail) rememberMosaicMediaAspectRatio(media, aspectRatio) else aspectRatio
     val selector = LocalMediaSelector.current
     val cellState = LocalMediaCellState.current
     val selectionState: Boolean
@@ -205,7 +206,7 @@ fun <T : Media> MediaImage(
                     { onItemSelect(media) }
                 }
             )
-            .aspectRatio(aspectRatio)
+            .aspectRatio(effectiveAspectRatio)
             .then(modifier)
     ) {
 
@@ -238,7 +239,7 @@ fun <T : Media> MediaImage(
             modifier = Modifier
                 .fillMaxSize()
                 .align(Alignment.Center)
-                .aspectRatio(aspectRatio)
+                .aspectRatio(effectiveAspectRatio)
                 // Shrink the thumbnail visually (GPU scale) instead of padding its layout.
                 // Padding changes the measured size, forcing the image loader to re-request a
                 // smaller bitmap on selection (visible flash). Scaling keeps the layout size
@@ -276,7 +277,7 @@ fun <T : Media> MediaImage(
                 modifier = Modifier
                     .fillMaxSize()
                     .align(Alignment.Center)
-                    .aspectRatio(aspectRatio)
+                    .aspectRatio(effectiveAspectRatio)
                     .graphicsLayer {
                         alpha = rotation.outgoingAlpha.value
                         applyRotationTurn(rotation.turn.value, 1f, 0f)
