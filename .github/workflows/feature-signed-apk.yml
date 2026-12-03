@@ -1,0 +1,72 @@
+name: Feature signed release APK
+
+on:
+  push:
+    branches:
+      - feature/gallery-preferences
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: feature-signed-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Install pinned native CMake
+        run: |
+          curl -fsSL "https://dl.google.com/android/repository/cmake-3.31.6-linux.zip" -o /tmp/cmake.zip
+          unzip -q /tmp/cmake.zip -d "$ANDROID_HOME/cmake/3.31.6"
+          rm /tmp/cmake.zip
+          "$ANDROID_HOME/cmake/3.31.6/bin/cmake" --version | head -n 1 | grep -Fx "cmake version 3.31.6"
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/powershell || true
+      - name: Configure Gradle
+        run: |
+          chmod +x ./gradlew
+          echo "org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8" >> gradle.properties
+          echo "org.gradle.workers.max=2" >> gradle.properties
+          echo "OFFLINE=true" >> app.properties
+      - name: Generate temporary signing key
+        run: |
+          password="$(openssl rand -hex 24)"
+          echo "::add-mask::$password"
+          keytool -genkeypair -keystore app/androidApp/release_key.jks -storetype JKS \
+            -storepass "$password" -keypass "$password" -alias feature-test \
+            -keyalg RSA -keysize 3072 -validity 365 -dname "CN=ReFra Feature Test"
+          echo "SIGNING_KEY_ALIAS=feature-test" >> "$GITHUB_ENV"
+          echo "SIGNING_KEY_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo "SIGNING_STORE_PASSWORD=$password" >> "$GITHUB_ENV"
+      - name: Build signed ARM64 release APK
+        run: ./gradlew --build-cache :app:androidApp:assembleArm64-v8aNoMLRelease
+      - name: Verify APK signature and 16 KB alignment
+        run: |
+          set -euo pipefail
+          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          mapfile -t apks < <(find app/androidApp/build/outputs/apk-renamed -name '*.apk' -type f)
+          test "${#apks[@]}" -gt 0
+          for apk in "${apks[@]}"; do
+            "$apksigner" verify --verbose --print-certs "$apk"
+            scripts/verify-16kb-alignment.sh "$apk"
+            sha256sum "$apk"
+          done
+      - name: Remove temporary key
+        if: always()
+        run: rm -f app/androidApp/release_key.jks
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ReFra-feature-arm64-signed-release
+          path: app/androidApp/build/outputs/apk-renamed/**/*.apk
+          if-no-files-found: error
+          retention-days: 14
