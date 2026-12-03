@@ -146,8 +146,9 @@ val GlideMediaImageRenderer = object : MediaImageRenderer {
         // scroll-aware tier. Completed refined loads never downgrade during motion.
         val isMoving = LocalThumbnailMotion.current?.value == true
         val signatureStr = signature?.toString() ?: ""
-        val thumbnailKey = remember(model, signatureStr) {
-            RefinedThumbnailKey(model = model, signature = signatureStr)
+        val fit = contentScale == ContentScale.Fit || contentScale == ContentScale.Inside
+        val thumbnailKey = remember(model, signatureStr, fit) {
+            RefinedThumbnailKey(model = model, signature = if (fit) "$signatureStr:fit" else signatureStr)
         }
         val hasLoadedRefined = remember(thumbnailKey) {
             mutableStateOf(refinedThumbnailLoadTracker.hasLoaded(thumbnailKey))
@@ -179,7 +180,7 @@ val GlideMediaImageRenderer = object : MediaImageRenderer {
                 // AUTOMATIC, not ALL — ALL also source-caches the fetched InputStream for
                 // LOCAL fetchers, copying each multi-MB original into the bounded disk cache and
                 // evicting the decoded thumbnails it just wrote. Remote models still cache source.
-                val base = it.centerCrop().diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
+                val base = (if (fit) it.fitCenter() else it.centerCrop()).diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
                 // Cheap MOTION-tier sub-request: small, static, stable key. It is used both as the
                 // standalone request during a fling and as the idle refined request's thumbnail
                 // placeholder, so the same bitmap is decoded once and reused (no flicker/re-decode).
@@ -199,7 +200,7 @@ val GlideMediaImageRenderer = object : MediaImageRenderer {
                     // Keep the motion bitmap on screen while the refined image loads; without a
                     // thumbnail Glide clears the cell to its placeholder and it flashes (#1385).
                     // Heavy codecs only reuse a cached motion bitmap, never decode one to bridge.
-                    val bridge = when (motionThumbnailBridge(isHeavyCodec)) {
+                    val bridge = when (motionThumbnailBridge(isHeavyCodec || fit)) {
                         MotionThumbnailBridge.DECODE -> motion
                         MotionThumbnailBridge.CACHED_ONLY -> motion.clone().onlyRetrieveFromCache(true)
                     }
@@ -245,8 +246,9 @@ val SketchMediaImageRenderer = object : MediaImageRenderer {
         // scroll-aware tier. Completed refined loads never downgrade during motion.
         val isMoving = LocalThumbnailMotion.current?.value == true
         val signatureStr = signature?.toString() ?: ""
-        val thumbnailKey = remember(model, signatureStr) {
-            RefinedThumbnailKey(model = model, signature = signatureStr)
+        val fit = contentScale == ContentScale.Fit || contentScale == ContentScale.Inside
+        val thumbnailKey = remember(model, signatureStr, fit) {
+            RefinedThumbnailKey(model = model, signature = if (fit) "$signatureStr:fit" else signatureStr)
         }
         val hasLoadedRefined = remember(thumbnailKey) {
             mutableStateOf(refinedThumbnailLoadTracker.hasLoaded(thumbnailKey))
@@ -286,7 +288,7 @@ val SketchMediaImageRenderer = object : MediaImageRenderer {
                     addListener(refinedLoadListener)
                     // Keep the motion bitmap on screen while the refined image loads (#1385).
                     // Heavy codecs only reuse a cached motion bitmap, never decode one to bridge.
-                    val bridge = motionThumbnailBridge(isHeavyCodec)
+                    val bridge = motionThumbnailBridge(isHeavyCodec || fit)
                     thumbnail(
                         ImageRequest(context, model?.toString()) {
                             size(THUMBNAIL_MOTION_PX, THUMBNAIL_MOTION_PX)

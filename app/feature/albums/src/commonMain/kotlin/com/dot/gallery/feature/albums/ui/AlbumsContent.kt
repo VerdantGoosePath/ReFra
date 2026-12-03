@@ -108,6 +108,7 @@ import com.dot.gallery.domain.model.MediaState
 import com.dot.gallery.domain.model.MergedSubfolderAlbum
 import com.dot.gallery.domain.model.UriMedia
 import com.dot.gallery.domain.settings.SettingsKeys
+import com.dot.gallery.core.presentation.components.galleryTopBarHidden
 import com.dot.gallery.domain.util.MediaOrder
 import com.dot.gallery.domain.util.getUri
 import com.dot.gallery.feature.albums.ui.collections.CollectionComponent
@@ -1188,7 +1189,7 @@ private fun AlbumsTopChrome(
     filterChips: (@Composable (bleed: Dp) -> Unit)?,
 ) {
     val hideSearchBarSetting by rememberPreference(SettingsKeys.autoHideSearchBar)
-    val barVisible = !isScrolling.value || !hideSearchBarSetting
+    val barVisible = !galleryTopBarHidden(hideSearchBarSetting, isScrolling.value)
     if (filterChips != null) {
         val barPinned by remember(isGrid, gridState, listState) {
             derivedStateOf {

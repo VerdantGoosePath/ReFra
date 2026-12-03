@@ -15,6 +15,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -99,14 +101,6 @@ import com.dot.gallery.core.ui.generated.resources.header_today
 import com.dot.gallery.core.ui.generated.resources.header_yesterday
 
 
-private fun sourceAspectRatio(media: Media, metadata: MediaMetadataState): Float {
-    val info = metadata.metadataMap[media.id] ?: return 1f
-    val width = info.videoWidth?.takeIf { it > 0 } ?: info.imageWidth
-    val height = info.videoHeight?.takeIf { it > 0 } ?: info.imageHeight
-    // Bound pathological dimensions to Compose's measurable range; Fit still prevents cropping.
-    return if (width > 0 && height > 0) (width.toFloat() / height).coerceIn(0.05f, 20f) else 1f
-}
-
 fun safeMosaicColumns(columns: Int): Int =
     columns.coerceIn(mosaicColumnsList.min(), mosaicColumnsList.max())
 
@@ -117,30 +111,37 @@ fun <T : Media> buildMosaicDisplayItems(
     mappedData: List<MediaItem<T>>,
     columns: Int = 4,
     actualAspectRatio: Boolean = false,
+    aspectRatios: Map<Long, Float> = emptyMap(),
 ): List<MosaicDisplayItem<T>> {
     val safeColumns = safeMosaicColumns(columns)
     if (actualAspectRatio) {
-        // Keep every thumbnail independent: fixed-ratio companion blocks cannot fit
-        // arbitrary source proportions. Alternate a wider tile with single-span cells.
-        var occupied = 0
-        var row = 0
-        return mappedData.map { item ->
+        val result = ArrayList<MosaicDisplayItem<T>>()
+        val section = ArrayList<MediaItem.MediaViewItem<T>>()
+        fun flush() {
+            if (section.isEmpty()) return
+            val ratios = section.map { mosaicLayoutRatio(aspectRatios[it.media.id] ?: 1f) }
+            var start = 0
+            for (size in justifiedMosaicRowSizes(ratios, safeColumns)) {
+                val end = start + size
+                result.add(MosaicDisplayItem.PairTileItem(
+                    mediaItems = section.subList(start, end).toList(),
+                    justifiedAspectRatios = ratios.subList(start, end).toList(),
+                ))
+                start = end
+            }
+            section.clear()
+        }
+        for (item in mappedData) {
             when (item) {
                 is MediaItem.Header -> {
-                    occupied = 0
-                    row = 0
-                    MosaicDisplayItem.HeaderItem(item)
+                    flush()
+                    result.add(MosaicDisplayItem.HeaderItem(item))
                 }
-                is MediaItem.MediaViewItem -> {
-                    val span = if (safeColumns > 2 && occupied == 0 && row % 2 == 0) 2 else 1
-                    occupied += span
-                    if (occupied >= safeColumns) { occupied = 0; row++ }
-                    if (span == 2) MosaicDisplayItem.BigTileItem(item,
-                        com.dot.gallery.domain.model.BigTileSize.TILE_2x1, dynamicSpan = span)
-                    else MosaicDisplayItem.SingleItem(item)
-                }
+                is MediaItem.MediaViewItem -> section.add(item)
             }
         }
+        flush()
+        return result
     }
     val patterns = mosaicPatternsForColumns(safeColumns)
     val result = ArrayList<MosaicDisplayItem<T>>(mappedData.size + mappedData.size / 4)
@@ -288,9 +289,10 @@ fun <T : Media> MosaicMediaGrid(
     animatedContentScope: AnimatedContentScope,
     onRetry: (() -> Unit)? = null,
     showFavoriteIcon: Boolean = true,
+    displayPlan: State<List<MosaicDisplayItem<T>>?>? = null,
     onMediaClick: @DisallowComposableCalls (media: T) -> Unit,
 ) {
-    LaunchedEffect(gridState.isScrollInProgress) {
+    LaunchedEffect(gridState) {
         snapshotFlow { gridState.isScrollInProgress }.collectLatest {
             isScrolling.value = it
         }
@@ -298,12 +300,9 @@ fun <T : Media> MosaicMediaGrid(
 
     val safeColumns = safeMosaicColumns(columns)
     val actualAspectRatio by rememberPreference(SettingsKeys.mosaicActualAspectRatio)
-    val displayItems = remember(mappedData, allowHeaders, safeColumns, actualAspectRatio) {
-        val items = if (allowHeaders) mappedData
-            else mappedData.fastFilter { it is MediaItem.MediaViewItem<*> }
-        buildMosaicDisplayItems(items, safeColumns, actualAspectRatio)
-    }
-    KeepAtTopOnPrepend(gridState, displayItems.firstOrNull()?.key)
+    val plan = displayPlan ?: rememberMosaicDisplayPlan(mappedData, allowHeaders, safeColumns, metadataState)
+    val displayItems = plan.value
+    KeepAtTopOnPrepend(gridState, displayItems?.firstOrNull()?.key)
 
     val contentState = mediaContentState(
         isLoading = mediaState.value.isLoading,
@@ -329,6 +328,12 @@ fun <T : Media> MosaicMediaGrid(
         return
     }
 
+    if (displayItems == null) {
+        Column(modifier = modifier.padding(paddingValues).fillMaxSize()) {
+            LoadingMediaContent(grid = safeColumns, canShimmer = false)
+        }
+        return
+    }
     val feedbackManager = rememberFeedbackManager()
     val scrolling by rememberedDerivedState { gridState.isScrollInProgress }
     var canAnimate by rememberSaveable { mutableStateOf(!scrolling) }
@@ -343,7 +348,7 @@ fun <T : Media> MosaicMediaGrid(
     // ArrayIndexOutOfBoundsException in the draw pass. canScroll is false exactly
     // while zooming, so suppress item animations then and let the animator
     // rebuild cleanly once the new column count is stable.
-    val animateItems = canScroll
+    val animateItems = canScroll && !actualAspectRatio
     val selector = LocalMediaSelector.current
     val isSelectionActive by selector.isSelectionActive.collectAsStateWithLifecycle()
     val selectedMedia = selector.selectedMedia.collectAsStateWithLifecycle()
@@ -506,7 +511,7 @@ fun <T : Media> MosaicMediaGrid(
                         is MosaicDisplayItem.HeaderItem -> "header"
                         is MosaicDisplayItem.BigTileItem -> "big"
                         is MosaicDisplayItem.QuadTileItem -> "quad"
-                        is MosaicDisplayItem.PairTileItem -> "pair"
+                        is MosaicDisplayItem.PairTileItem -> if (displayItems[idx].let { it as MosaicDisplayItem.PairTileItem<T> }.justifiedAspectRatios.isNotEmpty()) "justified_row" else "pair"
                         is MosaicDisplayItem.SingleItem -> "single"
                     }
                 },
@@ -519,7 +524,7 @@ fun <T : Media> MosaicMediaGrid(
                         is MosaicDisplayItem.QuadTileItem -> GridItemSpan(
                             safeMosaicSpan(2, safeColumns)
                         )
-                        is MosaicDisplayItem.PairTileItem -> GridItemSpan(1)
+                        is MosaicDisplayItem.PairTileItem -> GridItemSpan(if (item.justifiedAspectRatios.isNotEmpty()) maxLineSpan else 1)
                         is MosaicDisplayItem.SingleItem -> GridItemSpan(1)
                     }
                 }
@@ -551,8 +556,7 @@ fun <T : Media> MosaicMediaGrid(
                                 media = mi.media,
                                 stackCount = mi.stackCount,
                                 isCloudGroup = mi.isCloudGroup,
-                                aspectRatio = if (actualAspectRatio) sourceAspectRatio(mi.media, metadataState.value) else item.dynamicAspectRatio,
-                                fitThumbnail = actualAspectRatio,
+                                aspectRatio = item.dynamicAspectRatio,
                                 canClick = { canScroll },
                                 onMediaClick = { onMediaClick(it) },
                                 metadataState = metadataState,
@@ -648,7 +652,52 @@ fun <T : Media> MosaicMediaGrid(
                     }
                     is MosaicDisplayItem.PairTileItem -> {
                         val pairItems = item.mediaItems
-                        Box(modifier = Modifier.aspectRatio(0.5f)) {
+                        val ratios = item.justifiedAspectRatios
+                        if (ratios.isNotEmpty()) {
+                            // Every row has one common height. Widths are proportional to source
+                            // ratios; Row distributes rounding remainders and accounts for gutters.
+                            BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                val gutters = 1.dp * (ratios.size - 1)
+                                val height = minOf(
+                                    (maxWidth - gutters).coerceAtLeast(1.dp) / ratios.sum(),
+                                    maxWidth * (2f / safeColumns),
+                                )
+                                val rowWidth = minOf(maxWidth, height * ratios.sum() + gutters)
+                                Row(
+                                    modifier = Modifier.width(rowWidth).height(height),
+                                    horizontalArrangement = Arrangement.spacedBy(1.dp),
+                                ) {
+                                    pairItems.forEachIndexed { i, mi ->
+                                        key(mi.key) {
+                                            with(sharedTransitionScope) {
+                                                MediaImage(
+                                                    modifier = Modifier.weight(ratios[i]).fillMaxHeight()
+                                                        .mediaSharedElement(
+                                                            allowAnimation = canAnimate,
+                                                            media = mi.media,
+                                                            animatedVisibilityScope = animatedContentScope,
+                                                        ),
+                                                    media = mi.media,
+                                                    stackCount = mi.stackCount,
+                                                    isCloudGroup = mi.isCloudGroup,
+                                                    aspectRatio = ratios[i],
+                                                    fitThumbnail = true,
+                                                    canClick = { canScroll },
+                                                    onMediaClick = { onMediaClick(it) },
+                                                    metadataState = metadataState,
+                                                    onItemSelect = {
+                                                        if (allowSelection) {
+                                                            feedbackManager.vibrate()
+                                                            selector.toggleSelectionById(mediaState = mediaState.value, mediaId = it.id)
+                                                        }
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else Box(modifier = Modifier.aspectRatio(0.5f)) {
                             Column(modifier = Modifier.fillMaxSize()) {
                                 for (i in 0..1) {
                                     if (i > 0) Spacer(Modifier.height(1.dp))
@@ -700,8 +749,7 @@ fun <T : Media> MosaicMediaGrid(
                                 media = mi.media,
                                 stackCount = mi.stackCount,
                                 isCloudGroup = mi.isCloudGroup,
-                                aspectRatio = if (actualAspectRatio) sourceAspectRatio(mi.media, metadataState.value) else 1f,
-                                fitThumbnail = actualAspectRatio,
+                                aspectRatio = 1f,
                                 canClick = { canScroll },
                                 onMediaClick = { onMediaClick(it) },
                                 metadataState = metadataState,

@@ -26,9 +26,13 @@ sealed class MosaicDisplayItem<T : Media> {
         override val key = "mosaic_quad_${mediaItems.first().key}"
     }
 
-    data class PairTileItem<T : Media>(val mediaItems: List<MediaItem.MediaViewItem<T>>) :
-        MosaicDisplayItem<T>() {
-        override val key = "mosaic_pair_${mediaItems.first().key}"
+    data class PairTileItem<T : Media>(
+        val mediaItems: List<MediaItem.MediaViewItem<T>>,
+        // Nonempty for a full-width, ordered justified row rather than a fixed vertical pair.
+        val justifiedAspectRatios: List<Float> = emptyList(),
+    ) : MosaicDisplayItem<T>() {
+        override val key = if (justifiedAspectRatios.isEmpty()) "mosaic_pair_${mediaItems.first().key}"
+            else "mosaic_row_${mediaItems.first().key}"
     }
 
     data class SingleItem<T : Media>(val mediaItem: MediaItem.MediaViewItem<T>) :

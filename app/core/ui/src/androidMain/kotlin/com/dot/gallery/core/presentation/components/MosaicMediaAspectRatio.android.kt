@@ -1,38 +1,81 @@
 package com.dot.gallery.core.presentation.components
 
+import android.content.ContentResolver
+import android.net.Uri
 import android.provider.MediaStore
+import android.util.LruCache
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import com.dot.gallery.domain.model.Media
 import com.dot.gallery.domain.util.getUri
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-/** Read the MediaStore dimensions off the UI thread, including files not yet metadata-indexed. */
+private data class DimensionKey(val uri: Uri, val timestamp: Long, val size: Long)
+private val ratioCache = LruCache<DimensionKey, Float>(20_000)
+
 @Composable
-internal actual fun rememberMosaicMediaAspectRatio(media: Media, fallback: Float): Float {
+internal actual fun rememberMosaicMediaAspectRatios(media: List<Media>, enabled: Boolean): State<Map<Long, Float>?> {
     val resolver = LocalContext.current.contentResolver
-    val uri = media.getUri()
-    if (uri.authority != "media") return fallback
-    return produceState(fallback, uri, media.timestamp, fallback) {
-        value = withContext(Dispatchers.IO) {
-            runCatching {
-                resolver.query(
-                    uri,
-                    arrayOf(MediaStore.MediaColumns.WIDTH, MediaStore.MediaColumns.HEIGHT, "orientation"),
-                    null, null, null,
-                )?.use { cursor ->
-                    if (!cursor.moveToFirst()) return@use null
-                    val width = cursor.getInt(0)
-                    val height = cursor.getInt(1)
-                    if (width <= 0 || height <= 0) return@use null
-                    val orientation = cursor.getInt(2)
-                    val ratio = if (orientation == 90 || orientation == 270) height.toFloat() / width
-                        else width.toFloat() / height
-                    ratio.coerceIn(0.05f, 20f)
+    val result = remember(media, enabled, resolver) { mutableStateOf<Map<Long, Float>?>(if (enabled) null else emptyMap()) }
+    LaunchedEffect(result) {
+        if (enabled) result.value = withContext(Dispatchers.IO) {
+            val ratios = HashMap<Long, Float>()
+            val pending = HashMap<Uri, MutableList<Pair<Media, DimensionKey>>>()
+            for (item in media) {
+                ensureActive()
+                val uri = item.getUri()
+                if (uri.authority != MediaStore.AUTHORITY) continue
+                val key = DimensionKey(uri, item.timestamp, item.size)
+                val cached = ratioCache.get(key)
+                if (cached != null) {
+                    if (cached > 0f) ratios[item.id] = cached
+                    continue
                 }
-            }.getOrNull() ?: fallback
+                if (uri.lastPathSegment?.toLongOrNull() == null) continue
+                val parent = uri.buildUpon().path(uri.path?.substringBeforeLast('/')).build()
+                pending.getOrPut(parent) { ArrayList() }.add(item to key)
+            }
+            for ((parent, group) in pending) for (batch in group.chunked(400)) {
+                ensureActive()
+                val byId = batch.groupBy { it.second.uri.lastPathSegment!! }
+                val ids = byId.keys.toTypedArray()
+                val args = ids.joinToString(",") { "?" }
+                val found = HashMap<String, Float>()
+                val success = runCatching {
+                    resolver.query(
+                        parent,
+                        arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.WIDTH, MediaStore.MediaColumns.HEIGHT, "orientation"),
+                        "_id IN ($args)", ids, null,
+                    )?.use { cursor ->
+                        while (cursor.moveToNext()) {
+                            val width = cursor.getInt(1)
+                            val height = cursor.getInt(2)
+                            if (width <= 0 || height <= 0) continue
+                            val orientation = cursor.getInt(3)
+                            val ratio = if (orientation == 90 || orientation == 270) height.toFloat() / width else width.toFloat() / height
+                            found[cursor.getString(0)] = ratio
+                        }
+                    }
+                }.isSuccess
+                if (success) for ((id, items) in byId) {
+                    val ratio = found[id] ?: 0f
+                    for ((item, key) in items) {
+                        // Missing rows can appear later after indexing, so cache only real dimensions.
+                        if (ratio > 0f) {
+                            ratioCache.put(key, ratio)
+                            ratios[item.id] = ratio
+                        }
+                    }
+                }
+            }
+            ratios
         }
-    }.value
+    }
+    return result
 }

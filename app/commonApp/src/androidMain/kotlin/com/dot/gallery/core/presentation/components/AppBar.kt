@@ -278,13 +278,13 @@ fun AppBarContainer(
         !useNavRail && anySelectedRoute && bottomBarState && (!overlayVisible || useGalleryDetail)
     // Do not carry a hidden bar to another destination, across a mode change, or
     // back from a full-screen viewer. Idle events intentionally do not reset it.
-    var directionallyHidden by remember(backStackEntry, trackDirectionalScroll) { mutableStateOf(false) }
+    val directionallyHidden = remember(backStackEntry, trackDirectionalScroll) { mutableStateOf(false) }
     val directionalScrollConnection = remember(backStackEntry, trackDirectionalScroll) {
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (trackDirectionalScroll) {
-                    directionallyHidden = navigationHiddenAfterScroll(
-                        directionallyHidden, consumed.y, available.y, source == NestedScrollSource.UserInput,
+                    directionallyHidden.value = navigationHiddenAfterScroll(
+                        directionallyHidden.value, consumed.y, available.y, source == NestedScrollSource.UserInput,
                     )
                 }
                 return Offset.Zero
@@ -292,7 +292,7 @@ fun AppBarContainer(
         }
     }
     val hideForScroll = navigationHiddenForScroll(
-        hideNavBarSetting, hideUntilScrollFinishes, isScrolling, directionallyHidden,
+        hideNavBarSetting, hideUntilScrollFinishes, isScrolling, directionallyHidden.value,
     )
 
     // Wide windows use a rail for both navigation styles. Keeping a compact floating bar on a
@@ -421,6 +421,7 @@ fun AppBarContainer(
                                 LocalGalleryRailEdge provides floatingRail,
                                 LocalGalleryRailBackHost provides railBackHost.takeIf { floatingRail },
                                 LocalGalleryRailSelectionHost provides railSelectionHost.takeIf { floatingRail },
+                                LocalGalleryDirectionalScrollHidden provides directionallyHidden.takeIf { trackDirectionalScroll },
                             ) {
                                 // Content stays the first child so entering settings never
                                 // recreates the navigation host; the hub only pads it aside.

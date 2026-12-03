@@ -153,15 +153,16 @@ fun <T : Media> GridPinchZoomScope.MediaGridView(
     }
 
     val hideSearchBarSetting by rememberPreference(SettingsKeys.autoHideSearchBar)
+    val topBarHidden = galleryTopBarHidden(hideSearchBarSetting, isScrolling.value)
     val searchBarPadding by animateDpAsState(
         // Read padding during composition: Scaffold mutates its PaddingValues in place, so the
         // object identity cannot key a cache when the header grows or shrinks.
-        targetValue = if (showSearchBar && (!isScrolling.value || !hideSearchBarSetting)) {
+        targetValue = if (showSearchBar && !topBarHidden) {
             maxOf(
                 SearchBarDefaults.InputFieldHeight + searchBarPaddingTop + 8.dp,
                 paddingValues.calculateTopPadding(),
             )
-        } else if (showSearchBar && isScrolling.value) searchBarPaddingTop else 0.dp,
+        } else if (showSearchBar && topBarHidden) searchBarPaddingTop else 0.dp,
         label = "searchBarPadding"
     )
 

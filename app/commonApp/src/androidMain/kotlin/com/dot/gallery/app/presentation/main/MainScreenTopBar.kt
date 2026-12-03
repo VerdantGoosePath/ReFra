@@ -93,6 +93,7 @@ import com.dot.gallery.core.ui.settings.rememberPreference
 import com.dot.gallery.core.work.taggedTasksFlow
 import com.dot.gallery.core.work.workScheduler
 import com.dot.gallery.domain.settings.SettingsKeys
+import com.dot.gallery.core.presentation.components.galleryTopBarHidden
 import com.dot.gallery.generated.resources.Res
 import com.dot.gallery.generated.resources.cloud_backup_uploading_short
 import com.dot.gallery.generated.resources.cloud_backup_verifying_count
@@ -209,7 +210,7 @@ fun MainScreenTopBar(
 
     // Hiding only moves the header in its draw layer: the slot keeps its height, so the grid's
     // top padding never changes mid-scroll and cannot jolt the list into pull-to-refresh.
-    val hidden = autoHide && isScrolling.value && !revealed
+    val hidden = galleryTopBarHidden(autoHide, isScrolling.value) && !revealed
     val hideProgress by animateFloatAsState(
         targetValue = if (hidden) 1f else 0f,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),

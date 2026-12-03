@@ -68,6 +68,8 @@ import com.dot.gallery.core.ui.util.rememberedDerivedState
 import com.dot.gallery.core.presentation.components.MosaicMediaGrid
 import com.dot.gallery.core.presentation.components.TimelineScroller
 import com.dot.gallery.core.presentation.components.rememberMosaicMonthSegments
+import com.dot.gallery.core.presentation.components.rememberMosaicDisplayPlan
+import com.dot.gallery.core.presentation.components.galleryTopBarHidden
 import com.dot.gallery.core.Constants.Animation.enterAnimation
 import com.dot.gallery.core.Constants.Animation.exitAnimation
 import com.dot.gallery.core.Constants.cellsList
@@ -247,10 +249,11 @@ fun TimelineMediaContent(
     val headers by rememberedDerivedState(mediaState.value) { mediaState.value.headers }
     val stickyHeaderItem by rememberStickyHeaderItem(gridState = mosaicGridState, mediaState = mediaState)
     val hideSearchBarSetting by rememberPreference(SettingsKeys.autoHideSearchBar)
+    val topBarHidden = galleryTopBarHidden(hideSearchBarSetting, isScrolling.value)
     val searchBarPadding by animateDpAsState(
         targetValue = when {
             !showSearchBar -> scaffoldPadding.calculateTopPadding()
-            !isScrolling.value || !hideSearchBarSetting -> maxOf(
+            !topBarHidden -> maxOf(
                 SearchBarDefaults.InputFieldHeight + screenTopPadding + 8.dp,
                 scaffoldPadding.calculateTopPadding(),
             )
@@ -312,6 +315,7 @@ fun TimelineMediaContent(
             indicatorTopPadding = contentPadding.calculateTopPadding() + 16.dp,
             onPinchOutPastMin = openMonths,
         ) { currentColumns ->
+            val displayPlan = rememberMosaicDisplayPlan(mappedData, timelineGroupByDate, currentColumns, metadataState)
             TimelineScroller(
                 modifier = Modifier
                     .padding(contentPadding)
@@ -323,6 +327,7 @@ fun TimelineMediaContent(
                     allowHeaders = timelineGroupByDate,
                     leadingItemCount = if (aboveGridContent != null) 1 else 0,
                     dateSource = mediaState.value.dateSource,
+                    plannedItems = displayPlan.value ?: emptyList(),
                 ),
                 headers = headers,
                 state = mosaicGridState,
@@ -333,6 +338,7 @@ fun TimelineMediaContent(
                 MosaicMediaGrid(
                     modifier = Modifier.hazeSource(LocalHazeState.current),
                     gridState = mosaicGridState,
+                    displayPlan = displayPlan,
                     columns = currentColumns,
                     mediaState = mediaState,
                     metadataState = metadataState,

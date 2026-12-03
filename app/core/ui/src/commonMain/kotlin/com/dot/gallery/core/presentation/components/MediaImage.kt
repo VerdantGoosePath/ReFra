@@ -110,7 +110,7 @@ fun <T : Media> MediaImage(
     fitThumbnail: Boolean = false,
     onItemSelect: (T) -> Unit,
 ) {
-    val effectiveAspectRatio = if (fitThumbnail) rememberMosaicMediaAspectRatio(media, aspectRatio) else aspectRatio
+    val effectiveAspectRatio = aspectRatio
     val selector = LocalMediaSelector.current
     val cellState = LocalMediaCellState.current
     val selectionState: Boolean

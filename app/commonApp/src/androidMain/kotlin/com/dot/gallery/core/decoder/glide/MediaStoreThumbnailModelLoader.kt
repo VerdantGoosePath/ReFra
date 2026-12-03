@@ -147,10 +147,12 @@ class MediaStoreThumbnailModelLoader(
                 // smaller than the cell. Stretching it is visibly soft; fall through to a real
                 // decode instead, unless the caller asked for speed over sharpness.
                 if (!allowUpscale && !platformThumbnailFills(bitmap.width, bitmap.height, width, height)) {
+                    val actualWidth = bitmap.width
+                    val actualHeight = bitmap.height
                     bitmap.recycle()
                     callback.onLoadFailed(
                         IOException(
-                            "platform thumbnail ${bitmap.width}x${bitmap.height} " +
+                            "platform thumbnail ${actualWidth}x${actualHeight} " +
                                 "too small for ${width}x$height"
                         )
                     )
@@ -161,7 +163,7 @@ class MediaStoreThumbnailModelLoader(
                 // Includes OperationCanceledException on cancel and IOException when the provider
                 // cannot generate a thumbnail (unsupported format). Both fall through to the next
                 // registered Glide loader.
-                if (e !is OperationCanceledException) {
+                if (!cancelled && generateSequence<Throwable>(e) { it.cause }.none { it is OperationCanceledException }) {
                     printError("decode.thumb", "mediastore thumbnail load failed", e)
                 }
                 callback.onLoadFailed(e)

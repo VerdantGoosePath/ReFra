@@ -1,0 +1,99 @@
+package com.dot.gallery.core.presentation.components
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import com.dot.gallery.core.ui.settings.rememberPreference
+import com.dot.gallery.data.model.MediaMetadataState
+import com.dot.gallery.domain.model.Media
+import com.dot.gallery.domain.model.MediaItem
+import com.dot.gallery.domain.model.MosaicDisplayItem
+import com.dot.gallery.domain.settings.SettingsKeys
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.ln
+
+/** Limit degenerate panoramas/strips to practical cell sizes. Fit preserves the full image. */
+fun mosaicLayoutRatio(ratio: Float): Float =
+    if (ratio.isFinite() && ratio > 0f) ratio.coerceIn(0.12f, 8f) else 1f
+
+/**
+ * Partition consecutive media into justified rows, minimizing deviation from a target height.
+ * Dynamic programming balances the entire section including its tail, with a bounded lookahead
+ * per position. It is deterministic and O(n * columns), with no sorting or per-frame computation.
+ */
+fun justifiedMosaicRowSizes(aspectRatios: List<Float>, columns: Int): List<Int> {
+    val n = aspectRatios.size
+    val target = safeMosaicColumns(columns).toDouble()
+    val limit = safeMosaicColumns(columns) * 3
+    val cost = DoubleArray(n + 1) { Double.POSITIVE_INFINITY }
+    val next = IntArray(n)
+    cost[n] = 0.0
+    for (start in n - 1 downTo 0) {
+        var sum = 0.0
+        for (end in start until minOf(n, start + limit)) {
+            sum += mosaicLayoutRatio(aspectRatios[end]).toDouble()
+            val logHeight = ln(target / sum)
+            val rowCost = logHeight * logHeight + 0.025 +
+                (if (sum < target * 0.5) 2.0 else 0.0) +
+                (if (end == start && sum < target * 0.75) 0.5 else 0.0)
+            val candidate = rowCost + cost[end + 1]
+            if (candidate < cost[start]) {
+                cost[start] = candidate
+                next[start] = end + 1
+            }
+        }
+    }
+    return buildList {
+        var i = 0
+        while (i < n) {
+            val end = next[i]
+            add(end - i)
+            i = end
+        }
+    }
+}
+
+/** The grid and month scroller consume the same immutable plan and therefore the same indices. */
+@Composable
+fun <T : Media> rememberMosaicDisplayPlan(
+    mappedData: List<MediaItem<T>>,
+    allowHeaders: Boolean,
+    columns: Int,
+    metadataState: State<MediaMetadataState>,
+): State<List<MosaicDisplayItem<T>>?> {
+    val actual = rememberPreference(SettingsKeys.mosaicActualAspectRatio).value
+    val items = remember(mappedData, allowHeaders) {
+        if (allowHeaders) mappedData else mappedData.filter { it is MediaItem.MediaViewItem<*> }
+    }
+    val media = remember(items, actual) {
+        if (actual) items.mapNotNull { (it as? MediaItem.MediaViewItem<T>)?.media } else emptyList()
+    }
+    val dimensions = rememberMosaicMediaAspectRatios(media, actual)
+    val plan = remember(items, columns, actual) {
+        mutableStateOf<List<MosaicDisplayItem<T>>?>(
+            if (actual) null else buildMosaicDisplayItems(items, columns)
+        )
+    }
+    val resolved = dimensions.value
+    LaunchedEffect(plan, resolved) {
+        if (actual && resolved != null) {
+            // Snapshot once per new list/column count, not when metadata indexing emits updates
+            // or when lazy cells enter the viewport.
+            val metadata = metadataState.value
+            plan.value = withContext(Dispatchers.Default) {
+                val ratios = HashMap<Long, Float>(resolved)
+                for (item in media) if (item.id !in ratios) {
+                    val info = metadata.metadataMap[item.id] ?: continue
+                    val width = info.videoWidth?.takeIf { it > 0 } ?: info.imageWidth
+                    val height = info.videoHeight?.takeIf { it > 0 } ?: info.imageHeight
+                    if (width > 0 && height > 0) ratios[item.id] = width.toFloat() / height
+                }
+                buildMosaicDisplayItems(items, columns, true, ratios)
+            }
+        }
+    }
+    return plan
+}
