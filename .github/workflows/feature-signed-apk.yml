@@ -54,10 +54,14 @@ jobs:
         run: |
           set -euo pipefail
           apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          aapt="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           mapfile -t apks < <(find app/androidApp/build/outputs/apk-renamed -name '*.apk' -type f)
           test "${#apks[@]}" -gt 0
           for apk in "${apks[@]}"; do
             "$apksigner" verify --verbose --print-certs "$apk"
+            badging="$("$aapt" dump badging "$apk")"
+            grep -F "package: name='com.dot.gallery.fork'" <<< "$badging"
+            grep -Fx "application-label:'Refra Fork'" <<< "$badging"
             scripts/verify-16kb-alignment.sh "$apk"
             sha256sum "$apk"
           done
@@ -66,7 +70,7 @@ jobs:
         run: rm -f app/androidApp/release_key.jks
       - uses: actions/upload-artifact@v7
         with:
-          name: ReFra-feature-arm64-signed-release
+          name: Refra-Fork-arm64-signed-release
           path: app/androidApp/build/outputs/apk-renamed/**/*.apk
           if-no-files-found: error
           retention-days: 14

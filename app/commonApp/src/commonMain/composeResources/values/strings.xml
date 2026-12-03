@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">ReFra</string>
+    <string name="app_name">Refra Fork</string>
     <string name="default_image_editor_builtin">Built-in editor</string>
     <string name="default_image_editor_studio">ReFra editor (preview)</string>
     <string name="nav_albums">Albums</string>

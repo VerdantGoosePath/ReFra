@@ -166,7 +166,7 @@ fun AppIconNameDetailScreen(
                         NAME_ALIASES.forEach { alias ->
                             PreferencePreviewTile(
                                 selected = pendingName == alias,
-                                label = alias,
+                                label = if (alias == ALIAS_REFRA) "Refra Fork" else alias,
                                 onClick = { pendingName = alias },
                                 canvasHeight = 120.dp,
                                 modifier = Modifier.weight(1f).fillMaxHeight(),

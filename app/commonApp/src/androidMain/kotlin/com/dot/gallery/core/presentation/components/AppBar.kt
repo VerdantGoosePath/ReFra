@@ -68,6 +68,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -121,6 +125,24 @@ internal fun navigationRailSlideOffset(
     fullWidth: Int,
     layoutDirection: LayoutDirection,
 ): Int = if (layoutDirection == LayoutDirection.Ltr) -2 * fullWidth else 2 * fullWidth
+
+/** Positive nested-scroll Y is a swipe down (towards the start of the list). */
+internal fun navigationHiddenAfterScroll(hidden: Boolean, consumedY: Float, availableY: Float, userInput: Boolean): Boolean =
+    when {
+        consumedY < -0.5f -> true
+        consumedY > 0.5f -> false
+        // At the top there may be no scroll left to consume; a deliberate reverse
+        // gesture should still be able to reveal the bar.
+        userInput && availableY > 0.5f -> false
+        else -> hidden
+    }
+
+internal fun navigationHiddenForScroll(
+    autoHide: Boolean,
+    hideUntilScrollFinishes: Boolean,
+    isScrolling: Boolean,
+    directionallyHidden: Boolean,
+): Boolean = autoHide && if (hideUntilScrollFinishes) isScrolling else directionallyHidden
 
 private val SettingsHubMinWidth = 280.dp
 private val SettingsPageMinWidth = 360.dp
@@ -251,6 +273,28 @@ fun AppBarContainer(
         bottomNavItems.any { it.route == backStackEntry?.destination?.route }
     }
 
+    val hideUntilScrollFinishes by rememberPreference(SettingsKeys.hideNavUntilScrollFinishes)
+    val trackDirectionalScroll = hideNavBarSetting && !hideUntilScrollFinishes &&
+        !useNavRail && anySelectedRoute && bottomBarState && (!overlayVisible || useGalleryDetail)
+    // Do not carry a hidden bar to another destination, across a mode change, or
+    // back from a full-screen viewer. Idle events intentionally do not reset it.
+    var directionallyHidden by remember(backStackEntry, trackDirectionalScroll) { mutableStateOf(false) }
+    val directionalScrollConnection = remember(backStackEntry, trackDirectionalScroll) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (trackDirectionalScroll) {
+                    directionallyHidden = navigationHiddenAfterScroll(
+                        directionallyHidden, consumed.y, available.y, source == NestedScrollSource.UserInput,
+                    )
+                }
+                return Offset.Zero
+            }
+        }
+    }
+    val hideForScroll = navigationHiddenForScroll(
+        hideNavBarSetting, hideUntilScrollFinishes, isScrolling, directionallyHidden,
+    )
+
     // Wide windows use a rail for both navigation styles. Keeping a compact floating bar on a
     // tablet left content underneath the bar and made the primary destinations hard to reach.
     // The floating rail stays on every non-immersive screen (holding their back button and an
@@ -263,16 +307,16 @@ fun AppBarContainer(
         }
     }
     // A split gallery pane is phone-sized, so it keeps the bottom navigation like a phone does.
-    val showClassicNavbar by remember(useOldNavbar, useNavRail, bottomBarState, isScrolling, hideNavBarSetting, anySelectedRoute) {
+    val showClassicNavbar by remember(useOldNavbar, useNavRail, bottomBarState, hideForScroll, anySelectedRoute) {
         derivedStateOf {
             useOldNavbar && !useNavRail &&
-                bottomBarState && (!isScrolling || !hideNavBarSetting) && anySelectedRoute
+                bottomBarState && !hideForScroll && anySelectedRoute
         }
     }
-    val showMaterialNavbar by remember(useOldNavbar, useNavRail, bottomBarState, isScrolling, hideNavBarSetting, anySelectedRoute) {
+    val showMaterialNavbar by remember(useOldNavbar, useNavRail, bottomBarState, hideForScroll, anySelectedRoute) {
         derivedStateOf {
             !useOldNavbar && !useNavRail && bottomBarState &&
-                (!isScrolling || !hideNavBarSetting) && anySelectedRoute
+                !hideForScroll && anySelectedRoute
         }
     }
     // The floating rail frames primary content in an inset, rounded pane like the split layout,
@@ -380,7 +424,12 @@ fun AppBarContainer(
                             ) {
                                 // Content stays the first child so entering settings never
                                 // recreates the navigation host; the hub only pads it aside.
-                                Box(Modifier.padding(start = settingsHubWidth)) {
+                                Box(
+                                    Modifier.padding(start = settingsHubWidth).then(
+                                        if (trackDirectionalScroll) Modifier.nestedScroll(directionalScrollConnection)
+                                        else Modifier
+                                    )
+                                ) {
                                     content(this@SharedTransitionLayout)
                                     if (settingsSplit && currentRoute == Screen.SettingsScreen()) {
                                         SettingsPanePlaceholder()

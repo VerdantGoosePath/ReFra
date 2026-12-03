@@ -150,6 +150,8 @@ import com.dot.gallery.feature.settings.generated.resources.navigation
 import com.dot.gallery.feature.settings.generated.resources.auto_hide_navigationbar
 import com.dot.gallery.feature.settings.generated.resources.auto_hide_navigationbar_description
 import com.dot.gallery.feature.settings.generated.resources.auto_hide_navigationbar_summary
+import com.dot.gallery.feature.settings.generated.resources.hide_nav_until_scroll_finishes
+import com.dot.gallery.feature.settings.generated.resources.hide_nav_until_scroll_finishes_summary
 import com.dot.gallery.feature.settings.generated.resources.gallery_dual_pane
 import com.dot.gallery.feature.settings.generated.resources.gallery_dual_pane_description
 import com.dot.gallery.feature.settings.generated.resources.gallery_dual_pane_summary
@@ -220,6 +222,7 @@ fun ColorPaletteContent(
     var mapAppearance by rememberMapAppearance()
     var oldNavbar by rememberPreference(SettingsKeys.oldNavbar)
     var autoHideNavBar by rememberPreference(SettingsKeys.autoHideNavBar)
+    var hideNavUntilScrollFinishes by rememberPreference(SettingsKeys.hideNavUntilScrollFinishes)
     var dualPane by rememberPreference(SettingsKeys.galleryDualPane)
     var userCartoKey by rememberPreference(SettingsKeys.cartoBasemapKey)
     var cartoKeyDraft by remember { mutableStateOf("") }
@@ -340,6 +343,17 @@ fun ColorPaletteContent(
                 isChecked = autoHideNavBar,
                 onCheckedChange = { autoHideNavBar = it },
                 description = stringResource(Res.string.auto_hide_navigationbar_description),
+                customContent = {
+                    Column(modifier = Modifier.padding(top = 16.dp)) {
+                        SettingsItem(item = SettingsEntity.SwitchPreference(
+                            title = stringResource(Res.string.hide_nav_until_scroll_finishes),
+                            summary = stringResource(Res.string.hide_nav_until_scroll_finishes_summary),
+                            isChecked = hideNavUntilScrollFinishes,
+                            onCheck = { hideNavUntilScrollFinishes = it },
+                            screenPosition = Position.Alone,
+                        ))
+                    }
+                },
             )
             return
         }
@@ -485,7 +499,7 @@ fun ColorPaletteContent(
         state.appNameAlias,
         title = stringResource(Res.string.app_icon_and_name),
         icon = Icons.Outlined.Apps,
-        summary = "${state.appLogoAlias} · ${state.appNameAlias}",
+        summary = "${state.appLogoAlias} · ${if (state.appNameAlias == "ReFra") "Refra Fork" else state.appNameAlias}",
         onClick = { detailKey = DETAIL_APP_ICON },
         screenPosition = Position.Alone
     )
