@@ -99,6 +99,14 @@ import com.dot.gallery.core.ui.generated.resources.header_today
 import com.dot.gallery.core.ui.generated.resources.header_yesterday
 
 
+private fun sourceAspectRatio(media: Media, metadata: MediaMetadataState): Float {
+    val info = metadata.metadataMap[media.id] ?: return 1f
+    val width = info.videoWidth?.takeIf { it > 0 } ?: info.imageWidth
+    val height = info.videoHeight?.takeIf { it > 0 } ?: info.imageHeight
+    // Bound pathological dimensions to Compose's measurable range; Fit still prevents cropping.
+    return if (width > 0 && height > 0) (width.toFloat() / height).coerceIn(0.05f, 20f) else 1f
+}
+
 fun safeMosaicColumns(columns: Int): Int =
     columns.coerceIn(mosaicColumnsList.min(), mosaicColumnsList.max())
 
@@ -108,8 +116,32 @@ fun safeMosaicSpan(span: Int, columns: Int): Int =
 fun <T : Media> buildMosaicDisplayItems(
     mappedData: List<MediaItem<T>>,
     columns: Int = 4,
+    actualAspectRatio: Boolean = false,
 ): List<MosaicDisplayItem<T>> {
     val safeColumns = safeMosaicColumns(columns)
+    if (actualAspectRatio) {
+        // Keep every thumbnail independent: fixed-ratio companion blocks cannot fit
+        // arbitrary source proportions. Alternate a wider tile with single-span cells.
+        var occupied = 0
+        var row = 0
+        return mappedData.map { item ->
+            when (item) {
+                is MediaItem.Header -> {
+                    occupied = 0
+                    row = 0
+                    MosaicDisplayItem.HeaderItem(item)
+                }
+                is MediaItem.MediaViewItem -> {
+                    val span = if (safeColumns > 2 && occupied == 0 && row % 2 == 0) 2 else 1
+                    occupied += span
+                    if (occupied >= safeColumns) { occupied = 0; row++ }
+                    if (span == 2) MosaicDisplayItem.BigTileItem(item,
+                        com.dot.gallery.domain.model.BigTileSize.TILE_2x1, dynamicSpan = span)
+                    else MosaicDisplayItem.SingleItem(item)
+                }
+            }
+        }
+    }
     val patterns = mosaicPatternsForColumns(safeColumns)
     val result = ArrayList<MosaicDisplayItem<T>>(mappedData.size + mappedData.size / 4)
     val buffer = ArrayList<MediaItem.MediaViewItem<T>>(16)
@@ -265,10 +297,11 @@ fun <T : Media> MosaicMediaGrid(
     }
 
     val safeColumns = safeMosaicColumns(columns)
-    val displayItems = remember(mappedData, allowHeaders, safeColumns) {
+    val actualAspectRatio by rememberPreference(SettingsKeys.mosaicActualAspectRatio)
+    val displayItems = remember(mappedData, allowHeaders, safeColumns, actualAspectRatio) {
         val items = if (allowHeaders) mappedData
             else mappedData.fastFilter { it is MediaItem.MediaViewItem<*> }
-        buildMosaicDisplayItems(items, safeColumns)
+        buildMosaicDisplayItems(items, safeColumns, actualAspectRatio)
     }
     KeepAtTopOnPrepend(gridState, displayItems.firstOrNull()?.key)
 
@@ -518,7 +551,8 @@ fun <T : Media> MosaicMediaGrid(
                                 media = mi.media,
                                 stackCount = mi.stackCount,
                                 isCloudGroup = mi.isCloudGroup,
-                                aspectRatio = item.dynamicAspectRatio,
+                                aspectRatio = if (actualAspectRatio) sourceAspectRatio(mi.media, metadataState.value) else item.dynamicAspectRatio,
+                                fitThumbnail = actualAspectRatio,
                                 canClick = { canScroll },
                                 onMediaClick = { onMediaClick(it) },
                                 metadataState = metadataState,
@@ -666,6 +700,8 @@ fun <T : Media> MosaicMediaGrid(
                                 media = mi.media,
                                 stackCount = mi.stackCount,
                                 isCloudGroup = mi.isCloudGroup,
+                                aspectRatio = if (actualAspectRatio) sourceAspectRatio(mi.media, metadataState.value) else 1f,
+                                fitThumbnail = actualAspectRatio,
                                 canClick = { canScroll },
                                 onMediaClick = { onMediaClick(it) },
                                 metadataState = metadataState,

@@ -108,6 +108,7 @@ fun <T : Media> MediaImage(
     canClick: () -> Boolean,
     onMediaClick: (T) -> Unit,
     onItemSelect: (T) -> Unit,
+    fitThumbnail: Boolean = false,
 ) {
     val selector = LocalMediaSelector.current
     val cellState = LocalMediaCellState.current
@@ -267,7 +268,7 @@ fun <T : Media> MediaImage(
                 ),
             model = media.getUri(),
             contentDescription = media.label,
-            contentScale = ContentScale.Crop,
+            contentScale = if (fitThumbnail) ContentScale.Fit else ContentScale.Crop,
             signature = thumbnailSignature
         )
         if (rotation != null && rotationDone) {
@@ -282,7 +283,7 @@ fun <T : Media> MediaImage(
                     },
                 model = media.getUri(),
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
+                contentScale = if (fitThumbnail) ContentScale.Fit else ContentScale.Crop,
                 signature = rotation.outgoingSignature
             )
         }

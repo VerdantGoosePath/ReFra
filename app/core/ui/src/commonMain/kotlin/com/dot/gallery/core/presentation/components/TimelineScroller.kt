@@ -213,10 +213,11 @@ fun <T : Media> rememberMosaicMonthSegments(
     leadingItemCount: Int = 0,
     dateSource: TimelineDateSource = TimelineDateSource.CAPTURE_TIME,
 ): MonthSegments {
-    val displayItems = remember(mappedData, allowHeaders, columns) {
+    val actualAspectRatio = com.dot.gallery.core.ui.settings.rememberPreference(com.dot.gallery.domain.settings.SettingsKeys.mosaicActualAspectRatio).value
+    val displayItems = remember(mappedData, allowHeaders, columns, actualAspectRatio) {
         val items = if (allowHeaders) mappedData
         else mappedData.fastFilter { it is MediaItem.MediaViewItem<*> }
-        buildMosaicDisplayItems(items, columns)
+        buildMosaicDisplayItems(items, columns, actualAspectRatio)
     }
     return remember(displayItems, leadingItemCount, dateSource) {
         buildMonthSegments(

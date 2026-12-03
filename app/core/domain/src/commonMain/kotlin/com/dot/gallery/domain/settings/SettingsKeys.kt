@@ -184,6 +184,7 @@ object SettingsKeys {
     val timelineGroupByMonth = PrefKey.bool("timeline_group_by_month", default = false)
     val timelineGroupByYear = PrefKey.bool("timeline_group_by_year", default = false)
     val timelineLayoutType = PrefKey.string("timeline_layout_type", default = LAYOUT_MOSAIC)
+    val mosaicActualAspectRatio = PrefKey.bool("mosaic_actual_aspect_ratio", default = false)
     val timelineSort = PrefKey.serializable(
         "timeline_sort_obj",
         default = LastSort(OrderType.Descending, FilterKind.DATE),

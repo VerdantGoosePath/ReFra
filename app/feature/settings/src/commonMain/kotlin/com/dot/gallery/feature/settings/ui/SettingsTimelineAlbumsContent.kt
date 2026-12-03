@@ -270,6 +270,8 @@ import com.dot.gallery.feature.settings.generated.resources.header_places_descri
 import com.dot.gallery.feature.settings.generated.resources.floating_date_label_title
 import com.dot.gallery.feature.settings.generated.resources.floating_date_label_summary
 import com.dot.gallery.feature.settings.generated.resources.floating_date_label_description
+import com.dot.gallery.feature.settings.generated.resources.mosaic_actual_aspect_ratio
+import com.dot.gallery.feature.settings.generated.resources.mosaic_actual_aspect_ratio_summary
 import com.dot.gallery.feature.settings.generated.resources.timeline_layout_description
 import com.dot.gallery.feature.settings.generated.resources.timeline_layout_grid
 import com.dot.gallery.feature.settings.generated.resources.timeline_layout_mosaic
@@ -318,6 +320,7 @@ fun SettingsTimelineAlbumsContent(
     var groupByMonth by rememberPreference(SettingsKeys.timelineGroupByMonth)
     var groupByYear by rememberPreference(SettingsKeys.timelineGroupByYear)
     var timelineLayoutType by rememberPreference(SettingsKeys.timelineLayoutType)
+    var mosaicActualAspectRatio by rememberPreference(SettingsKeys.mosaicActualAspectRatio)
     var timelineSort by rememberPreference(SettingsKeys.timelineSort)
     var groupSimilarMedia by rememberPreference(SettingsKeys.groupSimilarMedia)
     var groupRawJpg by rememberPreference(SettingsKeys.groupRawJpg)
@@ -364,6 +367,19 @@ fun SettingsTimelineAlbumsContent(
                     PreferenceOption(LAYOUT_MOSAIC, stringResource(Res.string.timeline_layout_mosaic), timelineLayoutType == LAYOUT_MOSAIC),
                 ),
                 onOptionSelected = { timelineLayoutType = it },
+                customContent = {
+                    if (timelineLayoutType == LAYOUT_MOSAIC) {
+                        Column(modifier = Modifier.padding(top = 16.dp)) {
+                            SettingsItem(item = SettingsEntity.SwitchPreference(
+                                title = stringResource(Res.string.mosaic_actual_aspect_ratio),
+                                summary = stringResource(Res.string.mosaic_actual_aspect_ratio_summary),
+                                isChecked = mosaicActualAspectRatio,
+                                onCheck = { mosaicActualAspectRatio = it },
+                                screenPosition = Position.Alone,
+                            ))
+                        }
+                    }
+                },
             )
         }
         DETAIL_TIMELINE_ORDER -> {
