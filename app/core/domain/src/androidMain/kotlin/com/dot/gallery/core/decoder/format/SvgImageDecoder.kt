@@ -8,10 +8,14 @@ package com.dot.gallery.core.decoder.format
 import android.graphics.Canvas
 import android.graphics.Bitmap
 import android.util.Size
+import android.util.LruCache
 import androidx.core.graphics.createBitmap
 import com.caverock.androidsvg.SVG
+import com.caverock.androidsvg.SVGParseException
 import com.dot.gallery.core.logging.printError
 import java.io.ByteArrayInputStream
+import java.security.MessageDigest
+import java.util.Base64
 
 
 /**
@@ -24,6 +28,27 @@ object SvgImageDecoder {
     private const val TAG = "decode.svg"
     private const val DEFAULT_SIZE = 512
 
+    // Unsupported SVG syntax is deterministic for the same bytes. Avoid reparsing
+    // and emitting full exception traces every time its tile enters the viewport.
+    // Cache only parse failures, not temporary rendering or allocation errors.
+    private val parseFailures = LruCache<String, Boolean>(512)
+
+    private fun parse(bytes: ByteArray): SVG? {
+        val key = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(bytes))
+        if (parseFailures.get(key) != null) return null
+        return try {
+            SVG.getFromInputStream(ByteArrayInputStream(bytes))
+        } catch (e: SVGParseException) {
+            synchronized(parseFailures) {
+                if (parseFailures.get(key) == null) {
+                    parseFailures.put(key, true)
+                    printError(TAG, "unsupported SVG syntax: ${e.message}")
+                }
+            }
+            null
+        }
+    }
+
     /**
      * Long-edge cap used when rendering an SVG as the base bitmap for subsampling. Larger values
      * give crisper zoom at the cost of memory; 4096 keeps a full RGBA bitmap under ~64MB.
@@ -33,7 +58,7 @@ object SvgImageDecoder {
     /** Computes the raster dimensions [decode] would produce for the given bounds, without rendering. */
     fun renderSize(bytes: ByteArray, reqW: Int, reqH: Int): Size? {
         return try {
-            val svg = SVG.getFromInputStream(ByteArrayInputStream(bytes))
+            val svg = parse(bytes) ?: return null
             val (w, h) = computeTarget(svg, reqW, reqH)
             Size(w, h)
         } catch (e: Throwable) {
@@ -44,7 +69,7 @@ object SvgImageDecoder {
 
     fun decode(bytes: ByteArray, reqW: Int, reqH: Int): Bitmap? {
         return try {
-            val svg = SVG.getFromInputStream(ByteArrayInputStream(bytes))
+            val svg = parse(bytes) ?: return null
             val (targetW, targetH) = computeTarget(svg, reqW, reqH)
 
             ensureViewBox(svg)

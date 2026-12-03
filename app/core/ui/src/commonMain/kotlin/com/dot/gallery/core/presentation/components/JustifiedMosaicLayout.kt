@@ -73,13 +73,12 @@ fun <T : Media> rememberMosaicDisplayPlan(
         if (actual) items.mapNotNull { (it as? MediaItem.MediaViewItem<T>)?.media } else emptyList()
     }
     val dimensions = rememberMosaicMediaAspectRatios(media, actual)
-    val plan = remember(items, columns, actual) {
-        mutableStateOf<List<MosaicDisplayItem<T>>?>(
-            if (actual) null else buildMosaicDisplayItems(items, columns)
-        )
-    }
+    // Keep the last coherent plan (including the scroller's index space) visible
+    // while a new list or pinch size is being planned. Only the initial open waits.
+    val plan = if (actual) remember { mutableStateOf<List<MosaicDisplayItem<T>>?>(null) }
+        else remember(items, columns) { mutableStateOf<List<MosaicDisplayItem<T>>?>(buildMosaicDisplayItems(items, columns)) }
     val resolved = dimensions.value
-    LaunchedEffect(plan, resolved) {
+    LaunchedEffect(plan, items, columns, actual, resolved) {
         if (actual && resolved != null) {
             // Snapshot once per new list/column count, not when metadata indexing emits updates
             // or when lazy cells enter the viewport.

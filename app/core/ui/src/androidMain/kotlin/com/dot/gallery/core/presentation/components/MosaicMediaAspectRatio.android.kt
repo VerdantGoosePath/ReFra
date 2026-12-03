@@ -1,6 +1,5 @@
 package com.dot.gallery.core.presentation.components
 
-import android.content.ContentResolver
 import android.net.Uri
 import android.provider.MediaStore
 import android.util.LruCache
@@ -47,22 +46,30 @@ internal actual fun rememberMosaicMediaAspectRatios(media: List<Media>, enabled:
                 val ids = byId.keys.toTypedArray()
                 val args = ids.joinToString(",") { "?" }
                 val found = HashMap<String, Float>()
-                val success = runCatching {
-                    resolver.query(
-                        parent,
-                        arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.WIDTH, MediaStore.MediaColumns.HEIGHT, "orientation"),
-                        "_id IN ($args)", ids, null,
-                    )?.use { cursor ->
-                        while (cursor.moveToNext()) {
-                            val width = cursor.getInt(1)
-                            val height = cursor.getInt(2)
-                            if (width <= 0 || height <= 0) continue
-                            val orientation = cursor.getInt(3)
-                            val ratio = if (orientation == 90 || orientation == 270) height.toFloat() / width else width.toFloat() / height
-                            found[cursor.getString(0)] = ratio
-                        }
-                    }
-                }.isSuccess
+                fun query(includeOrientation: Boolean): Boolean {
+                    val projection = arrayOf(
+                        MediaStore.MediaColumns._ID,
+                        MediaStore.MediaColumns.WIDTH,
+                        MediaStore.MediaColumns.HEIGHT,
+                    ) + if (includeOrientation) arrayOf("orientation") else emptyArray<String>()
+                    return runCatching {
+                        resolver.query(parent, projection, "_id IN ($args)", ids, null)?.use { cursor ->
+                            while (cursor.moveToNext()) {
+                                val width = cursor.getInt(1)
+                                val height = cursor.getInt(2)
+                                if (width <= 0 || height <= 0) continue
+                                val orientation = if (includeOrientation) cursor.getInt(3) else 0
+                                val ratio = if (orientation == 90 || orientation == 270) height.toFloat() / width
+                                    else width.toFloat() / height
+                                found[cursor.getString(0)] = ratio
+                            }
+                            true
+                        } ?: false
+                    }.getOrDefault(false)
+                }
+                // Older/third-party MediaStore collections may omit orientation. Do not
+                // discard all known widths and heights just because one column is absent.
+                val success = query(true) || query(false)
                 if (success) for ((id, items) in byId) {
                     val ratio = found[id] ?: 0f
                     for ((item, key) in items) {
