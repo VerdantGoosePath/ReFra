@@ -81,6 +81,8 @@ fun rememberFilteredTimelineState(
     groupSimilarMedia: Boolean,
     enabledGroupTypes: Set<MediaGroupType>,
     albumId: Long = -1L,
+    groupByPath: Boolean = false,
+    dateHeadersEnabled: Boolean = true,
 ): State<MediaState<UriMedia>> = produceState(
     initialValue = if (timelineFilter.isActive) {
         MediaState(
@@ -97,6 +99,8 @@ fun rememberFilteredTimelineState(
     groupSimilarMedia,
     enabledGroupTypes,
     albumId,
+    groupByPath,
+    dateHeadersEnabled,
 ) {
     val source = mediaState.value
     if (!timelineFilter.isActive) {
@@ -131,5 +135,7 @@ fun rememberFilteredTimelineState(
         extendedDateFormat = dateFormats.second,
         weeklyDateFormat = dateFormats.third,
         dateSource = source.dateSource,
+        groupByPath = groupByPath,
+        dateHeadersEnabled = dateHeadersEnabled,
     ).copy(isLoading = source.isLoading)
 }

@@ -43,6 +43,7 @@ import com.dot.gallery.domain.model.TimelineFilter
 import com.dot.gallery.domain.model.UriMedia
 import com.dot.gallery.domain.settings.GROUP_NORMAL
 import com.dot.gallery.domain.settings.SettingsKeys
+import com.dot.gallery.feature.timeline.FavoritesGrouping
 import com.dot.gallery.feature.timeline.KeepFilterAlbumsAvailable
 import com.dot.gallery.feature.timeline.MediaPageFilterAction
 import com.dot.gallery.feature.timeline.TimelineFilterSaver
@@ -85,6 +86,12 @@ fun FavoriteContent(
     initialFiltersOpen: Boolean = false,
 ) {
     var groupByDate by rememberPreference(SettingsKeys.favoritesGroupByDate)
+    var groupByPath by rememberPreference(SettingsKeys.favoritesGroupByPath)
+    val grouping = when {
+        groupByPath -> FavoritesGrouping.PATH
+        groupByDate -> FavoritesGrouping.DATE
+        else -> FavoritesGrouping.NONE
+    }
     val favoritesGroupMethod by rememberPreference(SettingsKeys.favoritesGroupMethod)
     var favoritesSort by rememberPreference(SettingsKeys.favoritesSort)
     var filter by rememberSaveable(stateSaver = TimelineFilterSaver) { mutableStateOf(TimelineFilter()) }
@@ -97,7 +104,8 @@ fun FavoriteContent(
         sourceAlbumsFor(albumsState.albums, mediaState.value.media)
     }
     KeepFilterAlbumsAvailable(sourceAlbums, filter) { filter = it }
-    val filteredState = rememberFilteredMediaPageState(mediaState, filter, sourceAlbums)
+    val filteredState = rememberFilteredMediaPageState(mediaState, filter, sourceAlbums,
+        groupByPath = groupByPath, dateHeadersEnabled = grouping != FavoritesGrouping.NONE)
     val availableYears = rememberAvailableTimelineYears(mediaState)
 
     MediaScreen(
@@ -106,8 +114,8 @@ fun FavoriteContent(
         albumName = stringResource(Res.string.favorites),
         mediaState = filteredState,
         metadataState = metadataState,
-        allowHeaders = groupByDate,
-        groupMethod = if (groupByDate) favoritesGroupMethod else GROUP_NORMAL,
+        allowHeaders = grouping != FavoritesGrouping.NONE,
+        groupMethod = if (grouping == FavoritesGrouping.DATE) favoritesGroupMethod else GROUP_NORMAL,
         mediaViewerRoute = mediaViewerRoute,
         lastCellIndex = lastCellIndex,
         lastMosaicCellIndex = lastMosaicCellIndex,
@@ -150,7 +158,11 @@ fun FavoriteContent(
         onSortCommit = { favoritesSort = it },
         title = mediaPageControlsTitle(),
         showFavoritesFilter = false,
-        dateHeaders = groupByDate,
-        onDateHeadersChange = { groupByDate = it },
+        showNameSort = true,
+        favoritesGrouping = grouping,
+        onFavoritesGroupingChange = { choice ->
+            groupByPath = choice == FavoritesGrouping.PATH
+            if (choice != FavoritesGrouping.PATH) groupByDate = choice == FavoritesGrouping.DATE
+        },
     )
 }

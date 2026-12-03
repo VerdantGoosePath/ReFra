@@ -41,4 +41,8 @@
     <string name="timeline_months_title">Months</string>
     <string name="timeline_months_close">Back to the timeline</string>
     <string name="timeline_months_this_month">This month</string>
+    <string name="favorites_group_by">Group by</string>
+    <string name="favorites_group_none">None</string>
+    <string name="favorites_group_date">Date</string>
+    <string name="favorites_group_path">Path</string>
 </resources>

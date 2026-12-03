@@ -91,6 +91,8 @@ fun rememberFilteredMediaPageState(
     filter: TimelineFilter,
     albums: List<Album>,
     albumId: Long = -1L,
+    groupByPath: Boolean = false,
+    dateHeadersEnabled: Boolean = true,
 ): State<MediaState<UriMedia>> {
     val distributor = LocalMediaDistributor.current
     val dateFormats by distributor.dateFormatsFlow.collectAsState()
@@ -111,6 +113,8 @@ fun rememberFilteredMediaPageState(
         groupSimilarMedia = groupSimilarMedia,
         enabledGroupTypes = enabledGroupTypes,
         albumId = albumId,
+        groupByPath = groupByPath,
+        dateHeadersEnabled = dateHeadersEnabled,
     )
 }
 

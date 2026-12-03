@@ -51,7 +51,8 @@ suspend fun <T : Media> mapMediaToItem(
     defaultDateFormat: String,
     extendedDateFormat: String,
     weeklyDateFormat: String,
-    dateSource: TimelineDateSource = TimelineDateSource.CAPTURE_TIME
+    dateSource: TimelineDateSource = TimelineDateSource.CAPTURE_TIME,
+    groupByPath: Boolean = false,
 ) = withContext(Dispatchers.Default) {
     val estimatedSize = data.size + (data.size / 20) // ~1 header per 20 items
     val mappedData = ArrayList<MediaItem<T>>(estimatedSize)
@@ -74,6 +75,7 @@ suspend fun <T : Media> mapMediaToItem(
         stringYesterday = "Yesterday"
     ) else null
     val groupedData = data.groupBy {
+        if (groupByPath) return@groupBy mediaFolderPath(it)
         val timestamp = it.timestampFor(dateSource)
         when {
             groupByYear -> timestamp.getYear()
@@ -83,7 +85,7 @@ suspend fun <T : Media> mapMediaToItem(
     }
     val hasCloudOverrides = cloudGroupKeyOverrides.isNotEmpty()
     groupedData.forEach { (date, data) ->
-        val dateHeader = MediaItem.Header<T>("header_$date", date, data.mapTo(HashSet(data.size)) { it.id })
+        val dateHeader = MediaItem.Header<T>("header_$date", if (groupByPath) compactFolderPath(date) else date, data.mapTo(HashSet(data.size)) { it.id })
         headers.add(dateHeader)
         val groupedMedia = if (groupSimilarMedia) {
             // Use pre-computed override keys for cloud items so they group with local counterparts
@@ -122,7 +124,14 @@ suspend fun <T : Media> mapMediaToItem(
                 MediaItem.MediaViewItem("media_${it.id}", it)
             }
         }
-        if (groupByYear) {
+        if (groupByPath) {
+            mappedData.add(dateHeader)
+            mappedData.addAll(groupedMedia)
+            mappedDataWithMonthly.add(dateHeader)
+            mappedDataWithMonthly.addAll(groupedMedia)
+            mappedDataWithYearly.add(dateHeader)
+            mappedDataWithYearly.addAll(groupedMedia)
+        } else if (groupByYear) {
             mappedData.add(dateHeader)
             mappedData.addAll(groupedMedia)
             mappedDataWithYearly.add(dateHeader)
@@ -166,7 +175,7 @@ suspend fun <T : Media> mapMediaToItem(
                 mappedDataWithMonthly.addAll(groupedMedia)
             }
         }
-        if (!groupByYear && withMonthHeader) {
+        if (!groupByPath && !groupByYear && withMonthHeader) {
             val year = data.firstOrNull()?.timestampFor(dateSource)?.getYear() ?: ""
             if (year.isNotEmpty() && !yearHeaderList.contains(year)) {
                 yearHeaderList.add(year)
@@ -189,7 +198,7 @@ suspend fun <T : Media> mapMediaToItem(
         error = error,
         media = data,
         pagerMedia = run {
-            val groupedPager = (if (groupSimilarMedia) pagerMediaList else data).distinctBy { it.id }
+            val groupedPager = (if (groupSimilarMedia) pagerMediaList else if (groupByPath) groupedData.values.flatten() else data).distinctBy { it.id }
             val ids = pagerIdsForOpenGrid(
                 sourceIds = data.map { it.id },
                 groupedIds = groupedPager.map { it.id },
@@ -220,3 +229,11 @@ private fun List<Media>.dateHeader(
         val endDate: DateExt = first().timestampFor(dateSource).getDateExt()
         getDateHeader(startDate, endDate)
     } else ""
+
+/** Full parent path is the group identity; shortening is only for the displayed label. */
+fun mediaFolderPath(media: Media): String = media.path.substringBeforeLast('/', missingDelimiterValue = media.relativePath).trimEnd('/').ifEmpty { "/" }
+
+fun compactFolderPath(path: String): String {
+    val parts = path.split('/').filter { it.isNotEmpty() }
+    return if (parts.size > 3) ".../" + parts.takeLast(3).joinToString("/") else path
+}

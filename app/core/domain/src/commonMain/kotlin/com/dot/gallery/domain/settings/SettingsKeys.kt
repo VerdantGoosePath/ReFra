@@ -235,6 +235,7 @@ object SettingsKeys {
     val hideTimelineOnAlbum = PrefKey.bool("hide_timeline_on_album", default = false)
     val timelineGroupByDate = PrefKey.bool("timeline_group_by_date", default = true)
     val favoritesGroupByDate = PrefKey.bool("favorites_group_by_date", default = true)
+    val favoritesGroupByPath = PrefKey.bool("favorites_group_by_path", default = false)
     val vaultGroupByDate = PrefKey.bool("vault_group_by_date", default = true)
     val cloudArchiveGroupByDate = PrefKey.bool("cloud_archive_group_by_date", default = false)
     val locationGroupByDate = PrefKey.bool("location_group_by_date", default = true)

@@ -1362,6 +1362,10 @@ class MediaDistributorImpl @Inject constructor(
             _cloudAlbumMembers,
             timelineDateHeaders,
             favoritesSortFlow,
+            if (isFavorites) context.activeDataStore.data.map { prefs ->
+                (prefs[booleanPreferencesKey("favorites_group_by_date")] ?: true) to
+                    (prefs[booleanPreferencesKey("favorites_group_by_path")] ?: false)
+            }.distinctUntilChanged() else flowOf(true to false),
         ) { values ->
             combineEmissionCount++
             val combineSpan = StartupTracer.begin("$tag.combine_body(#$combineEmissionCount)")
@@ -1388,6 +1392,8 @@ class MediaDistributorImpl @Inject constructor(
             val cloudAlbums = values[10] as List<CloudAlbum>
             val timelineDateHeadersEnabled = values[12] as Boolean
             val favoritesSort = values[13] as Settings.Album.LastSort
+            @Suppress("UNCHECKED_CAST")
+            val (favoritesDateHeaders, favoritesPathHeaders) = values[14] as Pair<Boolean, Boolean>
             @Suppress("UNCHECKED_CAST")
             val cloudAlbumMembers = values[11] as Map<CloudAlbumMemberId, Set<CloudAlbumMemberId>>
             
@@ -1464,7 +1470,8 @@ class MediaDistributorImpl @Inject constructor(
                 groupByMonth = pageGrouping.byMonth,
                 groupByYear = pageGrouping.byYear,
                 groupSimilarMedia = shouldGroupSimilar,
-                dateHeadersEnabled = if (isMainTimeline) timelineDateHeadersEnabled else true,
+                dateHeadersEnabled = if (isMainTimeline) timelineDateHeadersEnabled else if (isFavorites) favoritesDateHeaders || favoritesPathHeaders else true,
+                groupByPath = isFavorites && favoritesPathHeaders,
                 enabledGroupTypes = groupTypes,
                 cloudBackups = cloudBackups,
                 defaultDateFormat = defaultDateFormat,

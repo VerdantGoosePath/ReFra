@@ -41,6 +41,10 @@ import com.dot.gallery.feature.timeline.generated.resources.capture_time_summary
 import com.dot.gallery.feature.timeline.generated.resources.favorites
 import com.dot.gallery.feature.timeline.generated.resources.file_name_summary
 import com.dot.gallery.feature.timeline.generated.resources.filter_all
+import com.dot.gallery.feature.timeline.generated.resources.favorites_group_by
+import com.dot.gallery.feature.timeline.generated.resources.favorites_group_none
+import com.dot.gallery.feature.timeline.generated.resources.favorites_group_date
+import com.dot.gallery.feature.timeline.generated.resources.favorites_group_path
 import com.dot.gallery.feature.timeline.generated.resources.filter_display
 import com.dot.gallery.feature.timeline.generated.resources.filter_reset
 import com.dot.gallery.feature.timeline.generated.resources.filter_source
@@ -63,6 +67,8 @@ import com.dot.gallery.feature.timeline.generated.resources.sort_name_descending
 import com.dot.gallery.feature.timeline.generated.resources.timeline_controls
 import com.dot.gallery.feature.timeline.generated.resources.videos
 import org.jetbrains.compose.resources.stringResource
+
+enum class FavoritesGrouping { NONE, DATE, PATH }
 
 const val TIMELINE_FILTER_CHIP_VISUAL_TAG = "TimelineFilterChipVisual"
 const val TIMELINE_CAPTURE_SORT_TAG = "TimelineCaptureSort"
@@ -100,6 +106,8 @@ fun TimelineFilterSheet(
     onDateHeadersChange: (Boolean) -> Unit = {},
     rememberFilters: Boolean? = null,
     onRememberFiltersChange: (Boolean) -> Unit = {},
+    favoritesGrouping: FavoritesGrouping? = null,
+    onFavoritesGroupingChange: (FavoritesGrouping) -> Unit = {},
 ) {
     if (!sheetState.isVisible) return
     val draftSort = remember(sort) { mutableStateOf(sort) }
@@ -129,6 +137,8 @@ fun TimelineFilterSheet(
             onDateHeadersChange = onDateHeadersChange,
             rememberFilters = rememberFilters,
             onRememberFiltersChange = onRememberFiltersChange,
+            favoritesGrouping = favoritesGrouping,
+            onFavoritesGroupingChange = onFavoritesGroupingChange,
         )
     }
 }
@@ -160,6 +170,8 @@ fun ColumnScope.TimelineFilterSheetContent(
     onDateHeadersChange: (Boolean) -> Unit = {},
     rememberFilters: Boolean? = null,
     onRememberFiltersChange: (Boolean) -> Unit = {},
+    favoritesGrouping: FavoritesGrouping? = null,
+    onFavoritesGroupingChange: (FavoritesGrouping) -> Unit = {},
 ) {
     SheetHeader(title = title, modifier = Modifier.padding(bottom = 0.dp))
 
@@ -215,7 +227,21 @@ fun ColumnScope.TimelineFilterSheetContent(
         )
     }
 
-    if (dateHeaders != null) {
+    if (favoritesGrouping != null) {
+        SheetSectionLabel(stringResource(Res.string.favorites_group_by))
+        FavoritesGrouping.entries.forEachIndexed { index, choice ->
+            SheetOptionRow(
+                title = stringResource(when (choice) {
+                    FavoritesGrouping.NONE -> Res.string.favorites_group_none
+                    FavoritesGrouping.DATE -> Res.string.favorites_group_date
+                    FavoritesGrouping.PATH -> Res.string.favorites_group_path
+                }),
+                trailing = SheetRowTrailing.Radio(favoritesGrouping == choice),
+                position = sheetRowPosition(index, FavoritesGrouping.entries.size),
+                onClick = { onFavoritesGroupingChange(choice) },
+            )
+        }
+    } else if (dateHeaders != null) {
         SheetSectionLabel(stringResource(Res.string.filter_display))
         SheetOptionRow(
             title = stringResource(Res.string.show_date_headers),
