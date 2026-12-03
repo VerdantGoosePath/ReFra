@@ -135,6 +135,8 @@ import com.dot.gallery.feature.settings.generated.resources.color_palette_other_
 import com.dot.gallery.feature.settings.generated.resources.color_palette_preview_description
 import com.dot.gallery.feature.settings.generated.resources.color_palette_wallpaper_colors
 import com.dot.gallery.feature.settings.generated.resources.fancy_blur
+import com.dot.gallery.feature.settings.generated.resources.blur_media_viewer_background
+import com.dot.gallery.feature.settings.generated.resources.blur_media_viewer_background_summary
 import com.dot.gallery.feature.settings.generated.resources.fancy_blur_description
 import com.dot.gallery.feature.settings.generated.resources.fancy_blur_requires_android_12
 import com.dot.gallery.feature.settings.generated.resources.fancy_blur_summary
@@ -211,6 +213,7 @@ fun ColorPaletteContent(
     var darkModeValue by rememberPreference(SettingsKeys.darkMode)
     var amoledModeValue by rememberPreference(SettingsKeys.amoledMode)
     var allowBlur by rememberPreference(SettingsKeys.allowBlur)
+    var blurMediaViewerBackground by rememberPreference(SettingsKeys.blurMediaViewerBackground)
     var autoContrast by rememberPreference(SettingsKeys.autoContrast)
     var sharedElements by rememberPreference(SettingsKeys.sharedElements)
     var useSystemFont by rememberPreference(SettingsKeys.useSystemFont)
@@ -246,7 +249,20 @@ fun ColorPaletteContent(
                 isChecked = allowBlur,
                 onCheckedChange = { allowBlur = it },
                 description = stringResource(Res.string.fancy_blur_description),
-                preview = { checked -> BlurPreview(checked) },
+                preview = { checked -> BlurPreview(checked && blurMediaViewerBackground) },
+                customContent = {
+                    Column(modifier = Modifier.padding(top = 16.dp)) {
+                        SettingsItem(
+                            item = SettingsEntity.SwitchPreference(
+                                title = stringResource(Res.string.blur_media_viewer_background),
+                                summary = stringResource(Res.string.blur_media_viewer_background_summary),
+                                isChecked = blurMediaViewerBackground,
+                                onCheck = { blurMediaViewerBackground = it },
+                                screenPosition = Position.Alone
+                            )
+                        )
+                    }
+                },
                 enabled = state.supportsBlur,
             )
             return

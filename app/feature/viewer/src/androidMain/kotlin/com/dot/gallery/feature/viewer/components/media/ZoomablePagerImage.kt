@@ -130,6 +130,8 @@ import com.dot.gallery.core.presentation.components.util.LocalBatteryStatus
 import com.dot.gallery.core.presentation.components.util.ProvideBatteryStatus
 import com.dot.gallery.core.util.HdrCapabilities
 import com.dot.gallery.domain.model.Media
+import com.dot.gallery.core.ui.settings.rememberPreference
+import com.dot.gallery.domain.settings.SettingsKeys
 import com.dot.gallery.domain.settings.LONG_PRESS_ACTION_CUTOUT
 import com.dot.gallery.domain.settings.LONG_PRESS_ACTION_ROTATE
 import com.dot.gallery.domain.util.asSubsamplingImage
@@ -270,7 +272,8 @@ fun <T : Media> BlurredMediaBackground(
     gestureAlpha: Float = 1f,
 ) {
     ProvideBatteryStatus {
-        val allowBlur = LocalMediaViewerVisualPolicy.current.allowBlur
+        val allowBlur = LocalMediaViewerVisualPolicy.current.allowBlur &&
+            rememberPreference(SettingsKeys.blurMediaViewerBackground).value
         val animationsEnabled = LocalMediaViewerVisualPolicy.current.animationsEnabled
         val isPowerSavingMode = LocalBatteryStatus.current.isPowerSavingMode
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && allowBlur && !isPowerSavingMode) {

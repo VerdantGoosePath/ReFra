@@ -453,8 +453,10 @@
     <string name="amoled_mode_summary">Higher contrast, best suited for Amoled Screens</string>
     <string name="amoled_mode_requires_dark">Available only while the app is using dark mode</string>
     <string name="fancy_blur">Fancy Blur</string>
-    <string name="fancy_blur_description">Applies a blur effect to the background behind photos in the media viewer. Requires Android 12 or higher.</string>
-    <string name="fancy_blur_summary">Blur background in Media View</string>
+    <string name="fancy_blur_description">Toggles blur effects throughout the app. Requires Android 12 or higher.</string>
+    <string name="fancy_blur_summary">Toggle blur effects throughout the app</string>
+    <string name="blur_media_viewer_background">Blur media viewer background</string>
+    <string name="blur_media_viewer_background_summary">Blur the background behind media in the viewer</string>
     <string name="fancy_blur_requires_android_12">Requires Android 12 or higher</string>
     <string name="auto_contrast">Auto Contrast (Beta)</string>
     <string name="auto_contrast_description">Continuously samples the screen to detect image brightness and adjusts media viewer UI colors accordingly. Over dark regions, buttons and icons appear white with a dark backdrop. Over bright regions, they switch to black with a light backdrop. Works in both light and dark themes. Status bar icons also adapt to match the image brightness behind them. Updates in real-time as you zoom, pan, and swipe between media.</string>

@@ -32,6 +32,7 @@ object SettingsKeys {
 
     // Appearance / visual effects
     val allowBlur = PrefKey.bool("allow_blur", default = true)
+    val blurMediaViewerBackground = PrefKey.bool("blur_media_viewer_background", default = true)
     val allowGlass = PrefKey.bool("allow_glass", default = false)
     val autoContrast = PrefKey.bool("auto_contrast", default = false)
     val sharedElements = PrefKey.bool("shared_elements", default = true)
