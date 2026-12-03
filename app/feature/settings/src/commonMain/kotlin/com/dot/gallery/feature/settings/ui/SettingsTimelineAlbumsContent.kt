@@ -270,6 +270,13 @@ import com.dot.gallery.feature.settings.generated.resources.header_places_descri
 import com.dot.gallery.feature.settings.generated.resources.floating_date_label_title
 import com.dot.gallery.feature.settings.generated.resources.floating_date_label_summary
 import com.dot.gallery.feature.settings.generated.resources.floating_date_label_description
+import com.dot.gallery.feature.settings.generated.resources.merged_subfolders_style
+import com.dot.gallery.feature.settings.generated.resources.pinned_albums_style
+import com.dot.gallery.feature.settings.generated.resources.album_style_carousel
+import com.dot.gallery.feature.settings.generated.resources.album_style_grid
+import com.dot.gallery.feature.settings.generated.resources.album_style_description
+import com.dot.gallery.feature.settings.generated.resources.hierarchical_subfolders
+import com.dot.gallery.feature.settings.generated.resources.hierarchical_subfolders_summary
 import com.dot.gallery.feature.settings.generated.resources.mosaic_actual_aspect_ratio
 import com.dot.gallery.feature.settings.generated.resources.mosaic_actual_aspect_ratio_summary
 import com.dot.gallery.feature.settings.generated.resources.timeline_layout_description
@@ -289,6 +296,8 @@ import com.dot.gallery.core.presentation.components.rememberScrolledUnderTopBar
 import com.dot.gallery.core.presentation.util.LocalHazeState
 import dev.chrisbanes.haze.hazeSource
 
+private const val DETAIL_MERGED_STYLE = "merged_subfolders_style"
+private const val DETAIL_PINNED_STYLE = "pinned_albums_style"
 private const val DETAIL_TIMELINE_LAYOUT = "timeline_layout"
 private const val DETAIL_TIMELINE_ORDER = "timeline_order"
 private const val DETAIL_GROUP_SIMILAR = "group_similar"
@@ -332,6 +341,9 @@ fun SettingsTimelineAlbumsContent(
     val homeShortcut = rememberHomeShortcut()
     val showSelectButton by rememberPreference(SettingsKeys.showHomeSelectButton)
     var dateHeaderAlbums by rememberPreference(SettingsKeys.albumGroupByDate)
+    var mergedStyle by rememberPreference(SettingsKeys.mergedSubfoldersStyle)
+    var pinnedStyle by rememberPreference(SettingsKeys.pinnedAlbumsStyle)
+    var hierarchicalSubfolders by rememberPreference(SettingsKeys.hierarchicalSubfolders)
     var mergeAlbumsByName by rememberPreference(SettingsKeys.mergeAlbumsByName)
     var albumLabelsOnCover by rememberPreference(SettingsKeys.albumLabelsOnCover)
     var albumLabelShowCount by rememberPreference(SettingsKeys.albumLabelShowCount)
@@ -375,6 +387,34 @@ fun SettingsTimelineAlbumsContent(
                                 summary = stringResource(Res.string.mosaic_actual_aspect_ratio_summary),
                                 isChecked = mosaicActualAspectRatio,
                                 onCheck = { mosaicActualAspectRatio = it },
+                                screenPosition = Position.Alone,
+                            ))
+                        }
+                    }
+                },
+            )
+        }
+        DETAIL_MERGED_STYLE, DETAIL_PINNED_STYLE -> {
+            BackHandler { detailKey = null }
+            val merged = detailKey == DETAIL_MERGED_STYLE
+            val style = if (merged) mergedStyle else pinnedStyle
+            ChooserPreferenceDetailScreen(
+                title = stringResource(if (merged) Res.string.merged_subfolders_style else Res.string.pinned_albums_style),
+                description = stringResource(Res.string.album_style_description),
+                optionPreview = { AlbumStyleTilePreview(it) },
+                options = listOf(
+                    PreferenceOption("carousel", stringResource(Res.string.album_style_carousel), style == "carousel"),
+                    PreferenceOption("grid", stringResource(Res.string.album_style_grid), style == "grid"),
+                ),
+                onOptionSelected = { if (merged) mergedStyle = it else pinnedStyle = it },
+                customContent = {
+                    if (merged) {
+                        Column(modifier = Modifier.padding(top = 16.dp)) {
+                            SettingsItem(item = SettingsEntity.SwitchPreference(
+                                title = stringResource(Res.string.hierarchical_subfolders),
+                                summary = stringResource(Res.string.hierarchical_subfolders_summary),
+                                isChecked = hierarchicalSubfolders,
+                                onCheck = { hierarchicalSubfolders = it },
                                 screenPosition = Position.Alone,
                             ))
                         }
@@ -883,6 +923,24 @@ private fun TimelineAlbumsListContent(
             SettingsEntity.Header(title = albumsHeaderTitle)
         }
 
+        val mergedStyle by rememberPreference(SettingsKeys.mergedSubfoldersStyle)
+        val pinnedStyle by rememberPreference(SettingsKeys.pinnedAlbumsStyle)
+        val mergedStylePref = rememberPreference(
+            mergedStyle,
+            title = stringResource(Res.string.merged_subfolders_style),
+            icon = Icons.Outlined.GridView,
+            summary = stringResource(if (mergedStyle == "grid") Res.string.album_style_grid else Res.string.album_style_carousel),
+            onClick = { onDetailClick(DETAIL_MERGED_STYLE) },
+            screenPosition = Position.Middle,
+        )
+        val pinnedStylePref = rememberPreference(
+            pinnedStyle,
+            title = stringResource(Res.string.pinned_albums_style),
+            icon = Icons.Outlined.GridView,
+            summary = stringResource(if (pinnedStyle == "grid") Res.string.album_style_grid else Res.string.album_style_carousel),
+            onClick = { onDetailClick(DETAIL_PINNED_STYLE) },
+            screenPosition = Position.Middle,
+        )
         val mergeAlbumsByNamePref = rememberSwitchPreference(
             mergeAlbumsByName,
             title = stringResource(Res.string.merge_albums_by_name),
@@ -1029,7 +1087,7 @@ private fun TimelineAlbumsListContent(
             timelineHeader, timelineLayoutPref, timelineOrderPref, groupSimilarMediaPref,
             allowGifAnimationPref, monthHighlightsPref, headerPlacesPref, floatingDateLabelPref,
             dateHeaderPref, recheckCaptureDatesPref, topBarPref, storyCardsPref,
-            albumsHeader, mergeAlbumsByNamePref, albumLabelsOnCoverPref, albumLabelShowCountPref,
+            albumsHeader, mergeAlbumsByNamePref, mergedStylePref, pinnedStylePref, albumLabelsOnCoverPref, albumLabelShowCountPref,
             updateModifiedDatePref, albumSectionsPref,
             displayHeader, thumbnailBadgesPref,
             dateHeadersPref, groupMethodPref,
@@ -1051,6 +1109,8 @@ private fun TimelineAlbumsListContent(
 
                 add(albumsHeader)
                 add(mergeAlbumsByNamePref)
+                add(mergedStylePref)
+                add(pinnedStylePref)
                 add(albumLabelsOnCoverPref)
                 add(albumLabelShowCountPref)
                 add(updateModifiedDatePref)
@@ -1655,6 +1715,27 @@ private fun GroupMethodSectionRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 modifier = Modifier.padding(top = 6.dp),
             )
+        }
+    }
+}
+
+@Composable
+private fun AlbumStyleTilePreview(style: String) {
+    if (style == "grid") {
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            repeat(2) { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    repeat(2) { column ->
+                        PreviewPhoto(row * 2 + column + 1, Modifier.size(36.dp).clip(RoundedCornerShape(6.dp)))
+                    }
+                }
+            }
+        }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            repeat(3) { index ->
+                PreviewPhoto(index + 1, Modifier.size(width = 28.dp, height = 62.dp).clip(RoundedCornerShape(8.dp)))
+            }
         }
     }
 }

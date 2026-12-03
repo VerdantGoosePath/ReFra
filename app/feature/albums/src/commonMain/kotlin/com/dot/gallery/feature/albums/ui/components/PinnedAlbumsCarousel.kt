@@ -21,6 +21,14 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.runtime.key
+import com.dot.gallery.core.ui.settings.rememberPreference
+import com.dot.gallery.domain.settings.SettingsKeys
+import com.dot.gallery.feature.albums.generated.resources.album_section_pinned
+import com.dot.gallery.feature.albums.generated.resources.album_section_subfolders
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -160,6 +168,26 @@ fun CarouselPinnedAlbums(
     onToggleMergedSubfolderDisplayMode: ((Album) -> Unit)? = null,
     bleed: Dp = 0.dp,
 ) {
+    val pinnedStyle by rememberPreference(SettingsKeys.pinnedAlbumsStyle)
+    if (pinnedStyle == "grid") {
+        AlbumSectionGrid(
+            albums = albumList,
+            title = stringResource(Res.string.album_section_pinned),
+            modifier = modifier,
+        ) { album, cardModifier ->
+            AlbumComponent(
+                modifier = cardModifier,
+                album = album,
+                onItemClick = onAlbumClick,
+                onTogglePinClick = onAlbumLongClick,
+                onToggleMergeSubfolders = onToggleMergeSubfolders,
+                onToggleMergedSubfolderDisplayMode = onToggleMergedSubfolderDisplayMode,
+                isMergedSubfolder = album.id in mergedSubfolderIds,
+                isSubGallery = album.id in subGalleryIds,
+            )
+        }
+        return
+    }
     val scope = rememberCoroutineScope()
     val appBottomSheetState = rememberAppBottomSheetState()
     var currentAlbum: Album? by remember { mutableStateOf(null) }
@@ -314,4 +342,46 @@ fun CarouselPinnedAlbums(
             }
         }
     )
+}
+
+
+/** Non-scrolling album grid inside the enclosing library or media grid. */
+@Composable
+fun AlbumSectionGrid(
+    albums: List<Album>,
+    title: String,
+    modifier: Modifier = Modifier,
+    card: @Composable (Album, Modifier) -> Unit,
+) {
+    Column(modifier = modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+            val columns = (maxWidth / 140.dp).toInt().coerceIn(2, 6)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                albums.chunked(columns).forEach { row ->
+                    Row(Modifier.fillMaxWidth()) {
+                        row.forEach { album ->
+                            key(album.id) { card(album, Modifier.weight(1f)) }
+                        }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MergedSubfoldersGrid(albums: List<Album>, onAlbumClick: (Album) -> Unit) {
+    AlbumSectionGrid(albums = albums, title = stringResource(Res.string.album_section_subfolders)) { album, modifier ->
+        AlbumComponent(
+            modifier = modifier,
+            album = album.copy(label = album.relativePath.trim('/').substringAfterLast('/').ifBlank { album.label }),
+            onItemClick = onAlbumClick,
+        )
+    }
 }

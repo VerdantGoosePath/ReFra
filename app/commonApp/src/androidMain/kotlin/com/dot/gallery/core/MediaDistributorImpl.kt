@@ -1234,7 +1234,19 @@ class MediaDistributorImpl @Inject constructor(
         hasPermission.flatMapLatest { granted ->
             if (!granted) flowOf(MediaState())
             else {
-                val mediaSource = combine(albumsFlow, mergedSubfolderAlbumsFlow) { state, configs ->
+                val mediaSource = combine(
+                    albumsFlow, mergedSubfolderAlbumsFlow,
+                    context.activeDataStore.data.map { it[booleanPreferencesKey("hierarchical_subfolders")] ?: false }.distinctUntilChanged()
+                ) { state, configs, hierarchical ->
+                    if (hierarchical) {
+                        val album = AlbumMergeResolver.hierarchyAlbum(albumId, state.albums, state.albumsWithBlacklisted)
+                        if (album != null) {
+                            return@combine state.albumsWithBlacklisted.firstOrNull {
+                                it.id in album.sourceAlbumIds && it.volume == album.volume &&
+                                    it.relativePath.trim('/') == album.relativePath.trim('/')
+                            }?.let { setOf(it.id) } ?: emptySet()
+                        }
+                    }
                     val subGallery = configs.any {
                         it.id == albumId &&
                             it.displayMode == MergedSubfolderAlbum.DISPLAY_MODE_SUB_GALLERY

@@ -117,6 +117,12 @@ import com.dot.gallery.core.presentation.components.ModalSheet
 import com.dot.gallery.core.presentation.components.SelectionSheet
 import com.dot.gallery.core.presentation.components.SetupButton
 import com.dot.gallery.domain.model.Album
+import com.dot.gallery.domain.model.AlbumMergeResolver
+import com.dot.gallery.domain.settings.SettingsKeys
+import com.dot.gallery.core.ui.settings.rememberPreference
+import com.dot.gallery.feature.albums.ui.components.MergedSubfoldersGrid
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.dot.gallery.domain.model.Media
 import com.dot.gallery.domain.model.MediaItem
 import com.dot.gallery.domain.util.getUri
@@ -195,17 +201,21 @@ fun AlbumTimelineScreen(
     val refreshScope = rememberCoroutineScope()
     val albumsState by distributor.albumsFlow.collectAsStateWithLifecycle()
     val mergedSubfolderConfigs by distributor.mergedSubfolderAlbumsFlow.collectAsStateWithLifecycle()
-    val isSubGallery = mergedSubfolderConfigs.any {
+    val hierarchicalSubfolders by rememberPreference(SettingsKeys.hierarchicalSubfolders)
+    val currentAlbum = remember(albumsState, albumId, hierarchicalSubfolders) {
+        (if (hierarchicalSubfolders) AlbumMergeResolver.hierarchyAlbum(albumId, albumsState.albums, albumsState.albumsWithBlacklisted) else null)
+            ?: albumsState.albums.find { it.id == albumId }
+            ?: albumsState.albumsWithBlacklisted.find { it.id == albumId }
+    }
+    val isSubGallery = (hierarchicalSubfolders && currentAlbum?.mergesSubfolders == true) || mergedSubfolderConfigs.any {
         it.id == albumId &&
             it.displayMode == com.dot.gallery.domain.model.MergedSubfolderAlbum.DISPLAY_MODE_SUB_GALLERY
     }
-    val currentAlbum = remember(albumsState, albumId) {
-        albumsState.albums.find { it.id == albumId }
-            ?: albumsState.albumsWithBlacklisted.find { it.id == albumId }
-    }
     val mergedAlbumIds = currentAlbum?.sourceAlbumIds ?: emptyList()
-    val constituentAlbums = remember(albumsState, mergedAlbumIds, currentAlbum) {
-        if (mergedAlbumIds.size > 1 || currentAlbum?.mergesSubfolders == true) {
+    val constituentAlbums = remember(albumsState, mergedAlbumIds, currentAlbum, hierarchicalSubfolders) {
+        if (hierarchicalSubfolders && currentAlbum?.mergesSubfolders == true) {
+            AlbumMergeResolver.immediateSubfolders(currentAlbum, albumsState.albumsWithBlacklisted)
+        } else if (mergedAlbumIds.size > 1 || currentAlbum?.mergesSubfolders == true) {
             val rawById = albumsState.albumsWithBlacklisted.associateBy { it.id }
             mergedAlbumIds.mapNotNull(rawById::get).filterNot {
                 currentAlbum?.mergesSubfolders == true && it.id == currentAlbum.id
@@ -328,7 +338,10 @@ fun AlbumTimelineScreen(
     }
 
     val emptyContent: @Composable () -> Unit = {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            modifier = if (isSubGallery) Modifier.verticalScroll(rememberScrollState()) else Modifier,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             headerContent()
             if (!isSubGallery || constituentAlbums.isEmpty()) EmptyMedia()
         }
@@ -542,6 +555,11 @@ private fun AlbumsMergedBanner(
     onAlbumClick: (Album) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val mergedStyle by rememberPreference(SettingsKeys.mergedSubfoldersStyle)
+    if (mergesSubfolders && mergedStyle == "grid") {
+        MergedSubfoldersGrid(constituentAlbums, onAlbumClick)
+        return
+    }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -622,7 +640,7 @@ private fun AlbumsMergedBanner(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = album.relativePath.removeSuffix("/"),
+                            text = if (mergesSubfolders) album.relativePath.trim('/').substringAfterLast('/').ifBlank { album.label } else album.relativePath.removeSuffix("/"),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,

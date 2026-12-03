@@ -70,6 +70,43 @@ object AlbumMergeResolver {
         }
     }
 
+    /** Immediate folder children, including directories without their own media. */
+    fun immediateSubfolders(parent: Album, rawAlbums: List<Album>): List<Album> {
+        val prefix = parent.relativePath.normalizedDirectoryPath()
+        val ids = parent.sourceAlbumIds.toHashSet()
+        return rawAlbums.filter {
+            it.id in ids && it.volume == parent.volume &&
+                it.relativePath.normalizedDirectoryPath().let { path -> path.startsWith(prefix) && path != prefix }
+        }.groupBy {
+            it.relativePath.normalizedDirectoryPath().removePrefix(prefix).substringBefore('/')
+        }.map { (name, members) ->
+            val path = "$prefix$name/"
+            val direct = members.firstOrNull { it.relativePath.normalizedDirectoryPath() == path }
+            val hasChildren = members.any { it.relativePath.normalizedDirectoryPath() != path }
+            if (!hasChildren && direct != null) direct.copy(label = name)
+            else {
+                val cover = members.maxBy { it.timestamp }
+                val child = direct ?: Album(
+                    id = virtualAlbumId(parent.volume, path), label = name,
+                    uri = cover.uri, pathToThumbnail = cover.pathToThumbnail,
+                    relativePath = path, timestamp = cover.timestamp, storageVolume = parent.volume,
+                )
+                child.aggregate(members, AlbumMergeReason.SUBFOLDERS).copy(label = name)
+            }
+        }.sortedBy { it.label.lowercase() }
+    }
+
+    /** Resolve nested real or virtual albums without changing the library's merged roots. */
+    fun hierarchyAlbum(albumId: Long, roots: List<Album>, rawAlbums: List<Album>): Album? {
+        val pending = ArrayDeque(roots.filter { it.mergesSubfolders })
+        while (pending.isNotEmpty()) {
+            val album = pending.removeFirst()
+            if (album.id == albumId) return album
+            if (album.mergesSubfolders) pending.addAll(immediateSubfolders(album, rawAlbums))
+        }
+        return null
+    }
+
     fun mergeByName(albums: List<Album>): List<Album> = albums
         .groupBy { if (it.mergesSubfolders) "${it.label}\u0000${it.id}" else it.label }
         .values

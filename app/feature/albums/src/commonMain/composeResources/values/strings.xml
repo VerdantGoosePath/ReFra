@@ -95,4 +95,6 @@
     <string name="group_add_albums">Add albums</string>
     <string name="detail_rename">Rename</string>
     <string name="detail_slideshow">Slideshow</string>
+    <string name="album_section_pinned">Pinned</string>
+    <string name="album_section_subfolders">Subfolders</string>
 </resources>

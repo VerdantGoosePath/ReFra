@@ -992,4 +992,11 @@
     </plurals>
     <string name="mosaic_actual_aspect_ratio">Use actual aspect ratio</string>
     <string name="mosaic_actual_aspect_ratio_summary">Show full thumbnails without cropping</string>
+    <string name="merged_subfolders_style">Merged subfolders style</string>
+    <string name="pinned_albums_style">Pinned albums style</string>
+    <string name="album_style_carousel">Carousel</string>
+    <string name="album_style_grid">Grid</string>
+    <string name="album_style_description">Choose how albums are displayed.</string>
+    <string name="hierarchical_subfolders">Browse subfolders hierarchically</string>
+    <string name="hierarchical_subfolders_summary">Show only the folders and media at the current folder level.</string>
 </resources>
