@@ -180,7 +180,9 @@ val GlideMediaImageRenderer = object : MediaImageRenderer {
                 // AUTOMATIC, not ALL — ALL also source-caches the fetched InputStream for
                 // LOCAL fetchers, copying each multi-MB original into the bounded disk cache and
                 // evicting the decoded thumbnails it just wrote. Remote models still cache source.
-                val base = (if (fit) it.fitCenter() else it.centerCrop()).diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
+                val base = (if (fit) it.fitCenter() else it.centerCrop())
+                    .set(MediaStoreThumbnailModelLoader.ThumbnailOptions.FIT, fit)
+                    .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
                 // Cheap MOTION-tier sub-request: small, static, stable key. It is used both as the
                 // standalone request during a fling and as the idle refined request's thumbnail
                 // placeholder, so the same bitmap is decoded once and reused (no flicker/re-decode).

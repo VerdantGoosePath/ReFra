@@ -11,6 +11,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import com.dot.gallery.core.presentation.components.justifiedMosaicGeometry
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.toIntRect
 import com.dot.gallery.domain.model.isHeaderKey
@@ -47,7 +49,7 @@ private fun LazyGridState.hitKeyAt(raw: Offset, padL: Float): String? {
         ?.key as? String
 }
 
-private data class HitInfo(val key: String, val normalizedX: Float, val normalizedY: Float)
+private data class HitInfo(val key: String, val normalizedX: Float, val normalizedY: Float, val width: Int)
 
 private fun LazyGridState.hitInfoAt(raw: Offset, padL: Float): HitInfo? {
     val contentOffset = contentPointAt(raw, padL)
@@ -60,7 +62,8 @@ private fun LazyGridState.hitInfoAt(raw: Offset, padL: Float): HitInfo? {
     return HitInfo(
         key = key,
         normalizedX = (rel.x / info.size.width).coerceIn(0f, 1f),
-        normalizedY = (rel.y / info.size.height).coerceIn(0f, 1f)
+        normalizedY = (rel.y / info.size.height).coerceIn(0f, 1f),
+        width = info.size.width,
     )
 }
 
@@ -89,17 +92,43 @@ fun Modifier.mosaicGridDragHandler(
     layoutDirection: LayoutDirection,
     contentPadding: PaddingValues,
     orderedGridKeys: List<String>,
-    gridKeyToMediaIds: Map<String, List<Long>>
-) = pointerInput(orderedGridKeys, gridKeyToMediaIds) {
+    gridKeyToMediaIds: Map<String, List<Long>>,
+    justifiedRowRatios: Map<String, List<Float>> = emptyMap(),
+    justifiedColumns: Int = 4,
+) = pointerInput(orderedGridKeys, gridKeyToMediaIds, justifiedRowRatios, justifiedColumns) {
     val padL = contentPadding.calculateLeftPadding(layoutDirection).toPx()
 
     var initialIndex: Int? = null
     var currentIndex: Int? = null
+    var initialSelection = emptySet<Long>()
+    val orderedIds = if (justifiedRowRatios.isNotEmpty()) orderedGridKeys.flatMap { gridKeyToMediaIds[it].orEmpty() }
+        else emptyList()
+    val idIndexes = orderedIds.withIndex().associate { it.value to it.index }
+    fun rowIndexAt(raw: Offset): Int? {
+        val hit = lazyGridState.hitInfoAt(raw, padL) ?: return null
+        val ratios = justifiedRowRatios[hit.key] ?: return null
+        val geometry = justifiedMosaicGeometry(hit.width, 1.dp.roundToPx(), ratios, justifiedColumns)
+        val x = if (layoutDirection == LayoutDirection.Rtl) (1f - hit.normalizedX) * hit.width - 1f
+            else hit.normalizedX * hit.width
+        val cell = geometry.cellAt(x) ?: return null
+        return gridKeyToMediaIds[hit.key]?.getOrNull(cell)?.let { idIndexes[it] }
+    }
 
     detectDragGesturesAfterLongPress(
         onDragStart = { raw ->
             scrollGestureActive.value = true
-            lazyGridState.hitInfoAt(raw, padL)?.let { hit ->
+            if (justifiedRowRatios.isNotEmpty()) {
+                rowIndexAt(raw)?.let { idx ->
+                    initialSelection = selectedIds.value
+                    val id = orderedIds[idx]
+                    if (id !in initialSelection) {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        updateSelectedIds(initialSelection + id)
+                    }
+                    initialIndex = idx
+                    currentIndex = idx
+                }
+            } else lazyGridState.hitInfoAt(raw, padL)?.let { hit ->
                 val idx = orderedGridKeys.indexOf(hit.key)
                 val allIds = gridKeyToMediaIds[hit.key] ?: emptyList()
                 if (idx >= 0 && allIds.isNotEmpty()) {
@@ -134,7 +163,16 @@ fun Modifier.mosaicGridDragHandler(
                     else -> 0f
                 }
 
-                lazyGridState.hitKeyAt(raw, padL)?.let { key ->
+                if (justifiedRowRatios.isNotEmpty()) {
+                    rowIndexAt(raw)?.let { idx ->
+                        if (idx != currentIndex) {
+                            val start = initialIndex!!
+                            val range = minOf(start, idx)..maxOf(start, idx)
+                            updateSelectedIds(initialSelection + orderedIds.subList(range.first, range.last + 1))
+                            currentIndex = idx
+                        }
+                    }
+                } else lazyGridState.hitKeyAt(raw, padL)?.let { key ->
                     val newIdx = orderedGridKeys.indexOf(key)
                     if (newIdx >= 0 && newIdx != currentIndex) {
                         val start = initialIndex!!

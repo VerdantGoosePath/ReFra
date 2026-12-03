@@ -68,6 +68,7 @@ class MediaStoreThumbnailModelLoader(
         // full-resolution pipeline is never replaced by a capped platform thumbnail.
         if (!coversSize(width, height)) return null
         val allowUpscale = options.get(ThumbnailOptions.ALLOW_UPSCALE) == true
+        val fit = options.get(ThumbnailOptions.FIT) == true
         // Key by uri + exact size so distinct tiers cache independently and stay stable. v3: the
         // fetcher now rejects thumbnails that would be stretched, so v2 entries may be soft.
         val key = ObjectKey("mediastore-thumb-v3:$model:${width}x$height")
@@ -79,6 +80,7 @@ class MediaStoreThumbnailModelLoader(
                 width = width,
                 height = height,
                 allowUpscale = allowUpscale,
+                fit = fit,
                 shouldBypass = { shouldBypassPlatformThumbnail(model) },
             )
         )
@@ -120,6 +122,7 @@ class MediaStoreThumbnailModelLoader(
         private val width: Int,
         private val height: Int,
         private val allowUpscale: Boolean,
+        private val fit: Boolean,
         private val shouldBypass: () -> Boolean,
     ) : DataFetcher<Bitmap> {
 
@@ -146,7 +149,7 @@ class MediaStoreThumbnailModelLoader(
                 // The platform caches one thumbnail per image and never upscales it, so it can be
                 // smaller than the cell. Stretching it is visibly soft; fall through to a real
                 // decode instead, unless the caller asked for speed over sharpness.
-                if (!allowUpscale && !platformThumbnailFills(bitmap.width, bitmap.height, width, height)) {
+                if (!allowUpscale && !platformThumbnailFills(bitmap.width, bitmap.height, width, height, fit)) {
                     val actualWidth = bitmap.width
                     val actualHeight = bitmap.height
                     bitmap.recycle()
@@ -208,6 +211,7 @@ class MediaStoreThumbnailModelLoader(
          */
         val ALLOW_UPSCALE: Option<Boolean> =
             Option.memory("com.dot.gallery.mediastore.allowUpscale", false)
+        val FIT: Option<Boolean> = Option.memory("com.dot.gallery.mediastore.fit", false)
     }
 
     companion object {
@@ -254,9 +258,11 @@ class MediaStoreThumbnailModelLoader(
          * request without being stretched beyond [UPSCALE_TOLERANCE]. Uses the centre-crop
          * scale (the larger axis ratio), which the grid uses and which is never looser than fit.
          */
-        fun platformThumbnailFills(thumbWidth: Int, thumbHeight: Int, reqWidth: Int, reqHeight: Int): Boolean {
+        fun platformThumbnailFills(thumbWidth: Int, thumbHeight: Int, reqWidth: Int, reqHeight: Int, fit: Boolean = false): Boolean {
             if (thumbWidth <= 0 || thumbHeight <= 0) return false
-            val scale = maxOf(reqWidth.toFloat() / thumbWidth, reqHeight.toFloat() / thumbHeight)
+            val x = reqWidth.toFloat() / thumbWidth
+            val y = reqHeight.toFloat() / thumbHeight
+            val scale = if (fit) minOf(x, y) else maxOf(x, y)
             return scale <= UPSCALE_TOLERANCE
         }
     }

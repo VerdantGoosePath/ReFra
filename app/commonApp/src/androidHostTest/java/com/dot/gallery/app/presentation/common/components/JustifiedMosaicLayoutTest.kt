@@ -1,6 +1,7 @@
 package com.dot.gallery.app.presentation.common.components
 
 import com.dot.gallery.core.presentation.components.justifiedMosaicRowSizes
+import com.dot.gallery.core.presentation.components.justifiedMosaicGeometry
 import com.dot.gallery.core.presentation.components.mosaicLayoutRatio
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -23,6 +24,25 @@ class JustifiedMosaicLayoutTest {
         assertTrue(sizes.all { it >= 3 })
     }
 
+    @Test fun fullRowsFillEveryPixelAndHitTheCorrectCell() {
+        val geometry = justifiedMosaicGeometry(1081, 3, listOf(0.75f, 1.5f, 1f, 2f), 4)
+        assertEquals(0, geometry.start)
+        assertEquals(1081, geometry.widths.sum() + geometry.gap * 3)
+        var x = geometry.start
+        geometry.widths.forEachIndexed { i, width ->
+            assertEquals(i, geometry.cellAt(x + width / 2f))
+            x += width + geometry.gap
+        }
+    }
+
+    @Test fun narrowOrphanIsCenteredWithoutExcessiveHeight() {
+        val geometry = justifiedMosaicGeometry(1000, 3, listOf(0.2f), 4)
+        assertEquals(500, geometry.height)
+        assertEquals(100, geometry.widths.single())
+        assertEquals(450, geometry.start)
+        assertEquals(null, geometry.cellAt(100f))
+    }
+
     @Test fun invalidAndExtremeRatiosHaveSafeGeometry() {
         assertEquals(1f, mosaicLayoutRatio(Float.NaN), 0f)
         assertEquals(1f, mosaicLayoutRatio(0f), 0f)
@@ -32,3 +52,5 @@ class JustifiedMosaicLayoutTest {
         assertEquals(listOf(1), justifiedMosaicRowSizes(listOf(0.1f), 4))
     }
 }
+
+

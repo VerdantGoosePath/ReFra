@@ -15,8 +15,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -51,6 +49,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -399,6 +399,12 @@ fun <T : Media> MosaicMediaGrid(
             }
         }
     }
+    val justifiedRowRatios = remember(displayItems) {
+        displayItems.mapNotNull { item ->
+            (item as? MosaicDisplayItem.PairTileItem<T>)?.takeIf { it.justifiedAspectRatios.isNotEmpty() }
+                ?.let { it.key to it.justifiedAspectRatios }
+        }.toMap()
+    }
     val mediaViewerOverlay = LocalMediaViewerOverlayController.current
     val dismissBridge = LocalViewerDismissBridge.current
     val returnMediaId = mediaViewerOverlay?.currentMediaId ?: -1L
@@ -489,7 +495,9 @@ fun <T : Media> MosaicMediaGrid(
                     layoutDirection = LocalLayoutDirection.current,
                     contentPadding = paddingValues,
                     orderedGridKeys = orderedGridKeys,
-                    gridKeyToMediaIds = gridKeyToMediaIds
+                    gridKeyToMediaIds = gridKeyToMediaIds,
+                    justifiedRowRatios = justifiedRowRatios,
+                    justifiedColumns = safeColumns,
                 ),
             columns = GridCells.Fixed(safeColumns),
             contentPadding = paddingValues,
@@ -507,11 +515,11 @@ fun <T : Media> MosaicMediaGrid(
                 count = displayItems.size,
                 key = { displayItems[it].key },
                 contentType = { idx ->
-                    when (displayItems[idx]) {
+                    when (val item = displayItems[idx]) {
                         is MosaicDisplayItem.HeaderItem -> "header"
                         is MosaicDisplayItem.BigTileItem -> "big"
                         is MosaicDisplayItem.QuadTileItem -> "quad"
-                        is MosaicDisplayItem.PairTileItem -> if (displayItems[idx].let { it as MosaicDisplayItem.PairTileItem<T> }.justifiedAspectRatios.isNotEmpty()) "justified_row" else "pair"
+                        is MosaicDisplayItem.PairTileItem -> if (item.justifiedAspectRatios.isNotEmpty()) "justified_row" else "pair"
                         is MosaicDisplayItem.SingleItem -> "single"
                     }
                 },
@@ -654,29 +662,20 @@ fun <T : Media> MosaicMediaGrid(
                         val pairItems = item.mediaItems
                         val ratios = item.justifiedAspectRatios
                         if (ratios.isNotEmpty()) {
-                            // Every row has one common height. Widths are proportional to source
-                            // ratios; Row distributes rounding remainders and accounts for gutters.
-                            BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                val gutters = 1.dp * (ratios.size - 1)
-                                val height = minOf(
-                                    (maxWidth - gutters).coerceAtLeast(1.dp) / ratios.sum(),
-                                    maxWidth * (2f / safeColumns),
-                                )
-                                val rowWidth = minOf(maxWidth, height * ratios.sum() + gutters)
-                                Row(
-                                    modifier = Modifier.width(rowWidth).height(height),
-                                    horizontalArrangement = Arrangement.spacedBy(1.dp),
-                                ) {
+                            // Measure the whole row once with pixel-exact dimensions, without
+                            // per-cell subcomposition or changing constraints when thumbnails load.
+                            Layout(
+                                modifier = Modifier.fillMaxWidth(),
+                                content = {
                                     pairItems.forEachIndexed { i, mi ->
                                         key(mi.key) {
                                             with(sharedTransitionScope) {
                                                 MediaImage(
-                                                    modifier = Modifier.weight(ratios[i]).fillMaxHeight()
-                                                        .mediaSharedElement(
-                                                            allowAnimation = canAnimate,
-                                                            media = mi.media,
-                                                            animatedVisibilityScope = animatedContentScope,
-                                                        ),
+                                                    modifier = Modifier.mediaSharedElement(
+                                                        allowAnimation = canAnimate,
+                                                        media = mi.media,
+                                                        animatedVisibilityScope = animatedContentScope,
+                                                    ),
                                                     media = mi.media,
                                                     stackCount = mi.stackCount,
                                                     isCloudGroup = mi.isCloudGroup,
@@ -694,6 +693,19 @@ fun <T : Media> MosaicMediaGrid(
                                                 )
                                             }
                                         }
+                                    }
+                                }
+                            ) { measurables, constraints ->
+                                val geometry = justifiedMosaicGeometry(constraints.maxWidth, 1.dp.roundToPx(), ratios, safeColumns)
+                                val height = geometry.height.coerceIn(constraints.minHeight, constraints.maxHeight)
+                                val children = measurables.mapIndexed { i, measurable ->
+                                    measurable.measure(Constraints.fixed(geometry.widths.getOrElse(i) { 0 }, height))
+                                }
+                                layout(constraints.maxWidth, height) {
+                                    var x = geometry.start
+                                    children.forEach { child ->
+                                        child.placeRelative(x, 0)
+                                        x += child.width + geometry.gap
                                     }
                                 }
                             }

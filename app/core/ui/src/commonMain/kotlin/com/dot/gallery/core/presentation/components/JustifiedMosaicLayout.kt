@@ -14,6 +14,7 @@ import com.dot.gallery.domain.settings.SettingsKeys
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.ln
+import kotlin.math.roundToInt
 
 /** Limit degenerate panoramas/strips to practical cell sizes. Fit preserves the full image. */
 fun mosaicLayoutRatio(ratio: Float): Float =
@@ -96,4 +97,50 @@ fun <T : Media> rememberMosaicDisplayPlan(
         }
     }
     return plan
+}
+
+/** Pixel-exact shared geometry for measuring a row and hit-testing drag selection. */
+data class JustifiedMosaicGeometry(
+    val height: Int,
+    val start: Int,
+    val widths: List<Int>,
+    val gap: Int,
+) {
+    fun cellAt(x: Float): Int? {
+        var left = start
+        widths.forEachIndexed { i, width ->
+            if (x >= left && x < left + width) return i
+            left += width + gap
+        }
+        return null
+    }
+}
+
+fun justifiedMosaicGeometry(width: Int, gapPx: Int, aspectRatios: List<Float>, columns: Int): JustifiedMosaicGeometry {
+    if (width <= 0 || aspectRatios.isEmpty()) return JustifiedMosaicGeometry(0, 0, emptyList(), 0)
+    val n = aspectRatios.size
+    val gap = gapPx.coerceIn(0, if (n > 1) ((width - n).coerceAtLeast(0) / (n - 1)) else 0)
+    val gutters = gap * (n - 1)
+    val available = width - gutters
+    val ratios = aspectRatios.map(::mosaicLayoutRatio)
+    val sum = ratios.sum()
+    // Only an exceptionally narrow tail/section needs a centered, non-full-width row.
+    val idealHeight = available / sum
+    val heightLimit = width * (2f / safeMosaicColumns(columns))
+    val height = minOf(idealHeight, heightLimit).roundToInt().coerceAtLeast(1)
+    val usableWidth = if (idealHeight <= heightLimit) available
+        else (heightLimit * sum).roundToInt().coerceIn(minOf(n, available), available)
+    // Cumulative rounding distributes pixels exactly; enforce nonzero widths on real screens.
+    val minWidth = if (usableWidth >= n) 1 else 0
+    var used = 0
+    var cumulative = 0f
+    val widths = ratios.mapIndexed { i, ratio ->
+        cumulative += ratio
+        val boundary = if (i == n - 1) usableWidth
+            else (usableWidth * cumulative / sum).roundToInt().coerceIn(
+                used + minWidth, usableWidth - (n - i - 1) * minWidth
+            )
+        (boundary - used).also { used = boundary }
+    }
+    return JustifiedMosaicGeometry(height, (width - usableWidth - gutters) / 2, widths, gap)
 }
