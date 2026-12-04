@@ -39,6 +39,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
@@ -61,7 +64,17 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.dot.gallery.core.ui.util.rememberAppBottomSheetState
+import com.dot.gallery.core.ui.components.GalleryLayoutSheet
+import com.dot.gallery.core.presentation.components.ExpressiveSheet
+import com.dot.gallery.core.presentation.components.SheetHeader
+import com.dot.gallery.core.presentation.components.SheetSectionLabel
+import com.dot.gallery.core.presentation.components.SheetOptionRow
+import com.dot.gallery.core.presentation.components.SheetRowTrailing
+import com.dot.gallery.core.presentation.components.sheetRowPosition
+import com.dot.gallery.domain.util.OrderTypeimport androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
@@ -357,7 +370,10 @@ fun AlbumsContent(
     LaunchedEffect(lastCellIndex) {
         if (!pinchState.isZooming) pinchState.updateCellsIndex(lastCellIndex)
     }
-    val lastSort by rememberPreference(SettingsKeys.albumLastSort)
+    var lastSort by rememberPreference(SettingsKeys.albumLastSort)
+    val librarySortSheet = rememberAppBottomSheetState()
+    val libraryLayoutSheet = rememberAppBottomSheetState()
+    val sheetScope = rememberCoroutineScope()
     LaunchedEffect(lastSort) {
         val selectedFilter = filterOptions.first { it.filterKind == lastSort.kind }
         selectedFilter.onClick(
@@ -375,6 +391,31 @@ fun AlbumsContent(
     var customOrder by rememberPreference(SettingsKeys.albumCustomOrder)
     val arrangement = remember(albumsState.value.albumsUnpinned, customOrder) {
         AlbumArrangement.split(albumsState.value.albumsUnpinned, customOrder)
+    }
+    GalleryLayoutSheet(libraryLayoutSheet, albums = true, library = true)
+    ExpressiveSheet(librarySortSheet, paneTitle = "Sort and filter") {
+        SheetHeader("Sort and filter")
+        SheetSectionLabel("Sort by")
+        if (arrangement.hasArrangement) SheetOptionRow(
+            title = "Custom order", trailing = SheetRowTrailing.Radio(true), onClick = {},
+        )
+        filterOptions.forEachIndexed { index, option ->
+            SheetOptionRow(title = stringResource(option.titleRes),
+                position = sheetRowPosition(index, filterOptions.size),
+                trailing = SheetRowTrailing.Radio(!arrangement.hasArrangement && lastSort.kind == option.filterKind),
+                onClick = {
+                    if (arrangement.hasArrangement) customOrder = emptyList()
+                    lastSort = lastSort.copy(kind = option.filterKind)
+                })
+        }
+        if (!arrangement.hasArrangement) {
+            SheetSectionLabel("Order")
+            listOf(OrderType.Ascending to "Ascending", OrderType.Descending to "Descending").forEachIndexed { index, (order, label) ->
+                SheetOptionRow(title = label, position = sheetRowPosition(index, 2),
+                    trailing = SheetRowTrailing.Radio(lastSort.orderType == order),
+                    onClick = { lastSort = lastSort.copy(orderType = order) })
+            }
+        }
     }
     val visibleArranged = if (showDevice) arrangement.arranged else emptyList()
     val visibleOthers = if (showDevice) arrangement.others else emptyList()
@@ -500,12 +541,11 @@ fun AlbumsContent(
                                 AlbumsHeading(
                                     modifier = Modifier.pinchItem(key = KEY_ALBUMS_HEADING),
                                     albumCount = albumsState.value.albums.size,
-                                    filterOptions = filterOptions,
-                                    viewType = viewType,
-                                    onViewTypeChange = { viewType = it },
+                                    onOpenSort = { sheetScope.launch { librarySortSheet.show() } },
+
+                                    onOpenLayout = { sheetScope.launch { libraryLayoutSheet.show() } },
+
                                     onCreateCollection = onCreateCollection,
-                                    customOrderActive = showDevice && arrangement.hasArrangement,
-                                    onClearCustomOrder = { customOrder = emptyList() },
                                 )
                             }
                             if (visiblePinned.isNotEmpty() && pinnedStyle == "grid") {
@@ -886,12 +926,11 @@ fun AlbumsContent(
                         item(KEY_ALBUMS_HEADING) {
                             AlbumsHeading(
                                 albumCount = albumsState.value.albums.size,
-                                filterOptions = filterOptions,
-                                viewType = viewType,
-                                onViewTypeChange = { viewType = it },
+                                onOpenSort = { sheetScope.launch { librarySortSheet.show() } },
+
+                                onOpenLayout = { sheetScope.launch { libraryLayoutSheet.show() } },
+
                                 onCreateCollection = onCreateCollection,
-                                customOrderActive = showDevice && arrangement.hasArrangement,
-                                onClearCustomOrder = { customOrder = emptyList() },
                             )
                         }
                         if (visiblePinned.isNotEmpty()) item(KEY_PINNED_ALBUMS) {
@@ -909,7 +948,7 @@ fun AlbumsContent(
                                     subGalleryIds = subGalleryIds,
                                     onToggleMergeSubfolders = onToggleMergeSubfolders,
                                     onToggleMergedSubfolderDisplayMode = onToggleMergedSubfolderDisplayMode,
-                                    gridColumns = pinchState.columnCounts[pinchState.currentCellsIndex],
+                                    gridColumns = albumCellsList.size - pinchState.currentCellsIndex,
                                 )
                             }
                         }
@@ -1314,56 +1353,35 @@ private fun HeaderAbove(
 @Composable
 private fun AlbumsHeading(
     albumCount: Int,
-    filterOptions: SnapshotStateList<FilterOption>,
-    viewType: AlbumViewType,
-    onViewTypeChange: (AlbumViewType) -> Unit,
+    onOpenSort: () -> Unit,
+    onOpenLayout: () -> Unit,
     onCreateCollection: () -> Unit,
-    customOrderActive: Boolean = false,
-    onClearCustomOrder: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    FilterButton(
-        modifier = modifier,
-        filterOptions = filterOptions.toTypedArray(),
-        viewType = viewType,
-        onViewTypeChange = onViewTypeChange,
-        customOrderActive = customOrderActive,
-        onClearCustomOrder = onClearCustomOrder,
-        title = {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = stringResource(Res.string.albums_heading),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                Text(
-                    text = albumCount.toString(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        actions = {
-            FilledTonalIconButton(
-                onClick = onCreateCollection,
-                shape = RoundedCornerShape(14.dp),
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Add,
-                    contentDescription = stringResource(Res.string.new_collection),
-                )
-            }
-        },
-    )
+    Row(modifier = modifier.fillMaxWidth().padding(top = 16.dp).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(modifier = Modifier.weight(1f).padding(start = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(Res.string.albums_heading), style = MaterialTheme.typography.titleLarge)
+            Text(albumCount.toString(), style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        IconButton(onClick = onOpenSort) {
+            Icon(Icons.Outlined.FilterList, contentDescription = "Sort and filter")
+        }
+        IconButton(onClick = onOpenLayout) {
+            Icon(Icons.Outlined.GridView, contentDescription = "View and layout")
+        }
+        FilledTonalIconButton(onClick = onCreateCollection, shape = RoundedCornerShape(14.dp),
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            )) {
+            Icon(Icons.Outlined.Add, contentDescription = stringResource(Res.string.new_collection))
+        }
+    }
 }
 
 /**

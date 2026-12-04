@@ -622,8 +622,8 @@ fun AlbumTimelineScreen(
                         active = timelineControlsActive(albumFilter, albumMediaSort),
                         onClick = openFilters,
                     )
-                     GalleryLayoutAction(onClick = openLayout)
                 }
+                add { GalleryLayoutAction(onClick = openLayout) }
             },
             actions = currentAlbum?.cloudIdentity?.let { identity ->
                 {
