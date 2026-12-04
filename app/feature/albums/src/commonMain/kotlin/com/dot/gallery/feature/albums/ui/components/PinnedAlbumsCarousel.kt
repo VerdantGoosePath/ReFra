@@ -375,8 +375,9 @@ fun AlbumSectionGrid(
         )
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val columns = explicitColumns?.coerceIn(1, 7) ?: (maxWidth / 140.dp).toInt().coerceIn(2, 6)
+            val rows = remember(albums, columns) { albums.chunked(columns) }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                albums.chunked(columns).forEach { row ->
+                rows.forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { album ->
                             key(album.id) { card(album, Modifier.weight(1f)) }

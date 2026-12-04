@@ -43,6 +43,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -115,28 +117,54 @@ fun MosaicPinchZoomLayout(
     indicatorTopPadding: Dp = 32.dp,
     /** Called when a pinch out goes past the widest grid; null keeps the widest grid as the end. */
     onPinchOutPastMin: (() -> Unit)? = null,
+    alternateRegion: GridPinchRegion? = null,
     content: @Composable (columns: Int) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val pinchOutPastMin by androidx.compose.runtime.rememberUpdatedState(onPinchOutPastMin)
 
+    val coordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
     Box(modifier = modifier) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(state, onPinchOutPastMin != null) {
+                .onGloballyPositioned { coordinates[0] = it }
+                .pointerInput(state, onPinchOutPastMin != null, alternateRegion) {
                     val touchSlop = viewConfiguration.touchSlop
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
                         var zoom = 1f
+                        var targetChosen = false
+                        var alternate = false
+                        var alternateClaimed = false
+                        var gestureCanceled = false
                         var pastTouchSlop = false
                         var lastSnapZone = 0
 
                         do {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val canceled = event.changes.any { it.isConsumed }
-                            if (!canceled && event.changes.size >= 2) {
+                            gestureCanceled = canceled
+                            val pressed = event.changes.filter { it.pressed }
+                            if (!canceled && pressed.size >= 2) {
+                                if (!targetChosen) {
+                                    targetChosen = true
+                                    val layout = coordinates[0]
+                                    alternate = alternateRegion != null && layout?.isAttached == true &&
+                                        pressed.all { alternateRegion.contains(layout.localToRoot(it.position)) }
+                                }
+                                if (alternate) {
+                                    zoom *= event.calculateZoom()
+                                    if (abs(1f - zoom) * event.calculateCentroidSize(useCurrent = false) > touchSlop) {
+                                        alternateClaimed = true
+                                    }
+                                    if (alternateClaimed) {
+                                        alternateRegion?.scale = zoom.coerceIn(0.8f, 1.25f)
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                    continue
+                                }
                                 val zoomChange = event.calculateZoom()
                                 if (!pastTouchSlop) {
                                     zoom *= zoomChange
@@ -180,6 +208,14 @@ fun MosaicPinchZoomLayout(
                             }
                         } while (!canceled && event.changes.any { it.pressed })
 
+                        if (alternate) {
+                            alternateRegion?.scale = 1f
+                            if (alternateClaimed && !gestureCanceled) {
+                                alternateRegion?.onCommit?.invoke(zoom)
+                                if (zoom > 1.15f || zoom < 0.85f) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                            }
+                            return@awaitEachGesture
+                        }
                         if (pastTouchSlop && onPinchOutPastMin != null &&
                             state.accumulatedScale < 0.85f && state.currentColumnsIndex == 0
                         ) {
@@ -209,8 +245,8 @@ fun MosaicPinchZoomLayout(
                                 state.updateColumnsIndex(targetIndex)
                                 val newCols = state.currentColumns
                                 val compensationScale =
-                                    if (state.actualAspectRatio) actualMosaicTarget(oldCols) / actualMosaicTarget(newCols)
-                                    else oldCols.toFloat() / newCols.toFloat()
+                                    if (state.actualAspectRatio) actualMosaicTarget(newCols) / actualMosaicTarget(oldCols)
+                                    else newCols.toFloat() / oldCols.toFloat()
                                 scope.launch {
                                     state.scaleAnimatable.snapTo(compensationScale)
                                     state.scaleAnimatable.animateTo(

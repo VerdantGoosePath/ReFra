@@ -223,6 +223,7 @@ object SettingsKeys {
     val albumGroupByDate = PrefKey.bool("album_group_by_date", default = true)
     val mergedSubfoldersStyle = PrefKey.string("merged_subfolders_style", default = "carousel")
     val pinnedAlbumsStyle = PrefKey.string("pinned_albums_style", default = "carousel")
+    val mergedSubfolderGridColumns = PrefKey.int("merged_subfolder_grid_columns", default = 2)
     val hierarchicalSubfolders = PrefKey.bool("hierarchical_subfolders", default = false)
     val mergeAlbumsByName = PrefKey.bool("merge_albums_by_name", default = true)
     val albumSectionsEnabled = PrefKey.bool("album_sections_enabled", default = false)

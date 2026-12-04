@@ -44,6 +44,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -110,6 +112,7 @@ fun GridPinchZoomLayout(
     indicatorTopPadding: Dp = 32.dp,
     /** Called when a pinch out goes past the widest grid; null keeps the widest grid as the end. */
     onPinchOutPastMin: (() -> Unit)? = null,
+    alternateRegion: GridPinchRegion? = null,
     content: @Composable GridPinchZoomScope.() -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -119,15 +122,21 @@ fun GridPinchZoomLayout(
         GridPinchZoomScopeImpl(state)
     }
 
+    val coordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
     Box(modifier = modifier) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(state, onPinchOutPastMin != null) {
+                .onGloballyPositioned { coordinates[0] = it }
+                .pointerInput(state, onPinchOutPastMin != null, alternateRegion) {
                     val touchSlop = viewConfiguration.touchSlop
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
                         var zoom = 1f
+                        var targetChosen = false
+                        var alternate = false
+                        var alternateClaimed = false
+                        var gestureCanceled = false
                         var pastTouchSlop = false
                         // Track snap zone: -1 = zooming out (more cols), 0 = neutral, 1 = zooming in (fewer cols)
                         var lastSnapZone = 0
@@ -135,7 +144,26 @@ fun GridPinchZoomLayout(
                         do {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val canceled = event.changes.any { it.isConsumed }
-                            if (!canceled && event.changes.size >= 2) {
+                            gestureCanceled = canceled
+                            val pressed = event.changes.filter { it.pressed }
+                            if (!canceled && pressed.size >= 2) {
+                                if (!targetChosen) {
+                                    targetChosen = true
+                                    val layout = coordinates[0]
+                                    alternate = alternateRegion != null && layout?.isAttached == true &&
+                                        pressed.all { alternateRegion.contains(layout.localToRoot(it.position)) }
+                                }
+                                if (alternate) {
+                                    zoom *= event.calculateZoom()
+                                    if (abs(1f - zoom) * event.calculateCentroidSize(useCurrent = false) > touchSlop) {
+                                        alternateClaimed = true
+                                    }
+                                    if (alternateClaimed) {
+                                        alternateRegion?.scale = zoom.coerceIn(0.8f, 1.25f)
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                    continue
+                                }
                                 val zoomChange = event.calculateZoom()
                                 if (!pastTouchSlop) {
                                     zoom *= zoomChange
@@ -179,6 +207,14 @@ fun GridPinchZoomLayout(
                             }
                         } while (!canceled && event.changes.any { it.pressed })
 
+                        if (alternate) {
+                            alternateRegion?.scale = 1f
+                            if (alternateClaimed && !gestureCanceled) {
+                                alternateRegion?.onCommit?.invoke(zoom)
+                                if (zoom > 1.15f || zoom < 0.85f) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                            }
+                            return@awaitEachGesture
+                        }
                         if (pastTouchSlop && onPinchOutPastMin != null &&
                             state.accumulatedScale < 0.85f && state.currentCellsIndex == 0
                         ) {
@@ -207,7 +243,7 @@ fun GridPinchZoomLayout(
                                 state.updateCellsIndex(targetIndex)
                                 val newCount = state.columnCounts[state.currentCellsIndex]
                                 val compensationScale =
-                                    oldCount.toFloat() / newCount.toFloat()
+                                    newCount.toFloat() / oldCount.toFloat()
                                 scope.launch {
                                     state.scaleAnimatable.snapTo(compensationScale)
                                     state.scaleAnimatable.animateTo(

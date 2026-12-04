@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -27,6 +28,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,6 +60,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +72,8 @@ import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
@@ -121,6 +128,9 @@ import com.dot.gallery.domain.model.AlbumMergeResolver
 import com.dot.gallery.domain.settings.SettingsKeys
 import com.dot.gallery.core.ui.settings.rememberPreference
 import com.dot.gallery.feature.albums.ui.components.MergedSubfoldersGrid
+import com.dot.gallery.feature.albums.ui.components.AlbumComponent
+import com.dot.gallery.feature.albums.generated.resources.Res as AlbumsRes
+import com.dot.gallery.feature.albums.generated.resources.album_section_subfolders
 import com.dot.gallery.feature.albums.ui.components.LockedAlbumThumbnail
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -145,6 +155,9 @@ import com.dot.gallery.core.MediaDistributor
 import com.dot.gallery.core.presentation.components.shape
 import com.dot.gallery.feature.editor.adjustments.Crop
 import com.dot.gallery.core.Constants.cellsList
+import com.dot.gallery.core.Constants.albumCellsList
+import com.dot.gallery.core.presentation.components.GridPinchRegion
+import com.dot.gallery.core.presentation.components.rememberMosaicDisplayPlan
 import com.dot.gallery.core.Settings.Album.rememberAlbumGroupByDate
 import com.dot.gallery.core.Settings.Album.rememberAlbumMediaSort
 import com.dot.gallery.core.Settings.Misc.rememberAlbumsGroupMethod
@@ -227,6 +240,16 @@ fun AlbumTimelineScreen(
     val hasMergeInfo = currentAlbum?.isMerged == true && constituentAlbums.isNotEmpty()
     var showMergedBanner by rememberSaveable(albumId) { mutableStateOf(true) }
     val showMergeContent = hasMergeInfo && (isSubGallery || showMergedBanner)
+    val mergedStyle by rememberPreference(SettingsKeys.mergedSubfoldersStyle)
+    val showSubfolderGrid = showMergeContent && currentAlbum?.mergesSubfolders == true && mergedStyle == "grid"
+    var subfolderColumns by rememberPreference(SettingsKeys.mergedSubfolderGridColumns)
+    val folderRegion = remember(albumId) { GridPinchRegion() }
+    SideEffect {
+        folderRegion.onCommit = { scale ->
+            val delta = when { scale > 1.15f -> -1; scale < 0.85f -> 1; else -> 0 }
+            subfolderColumns = (subfolderColumns + delta).coerceIn(1, albumCellsList.size)
+        }
+    }
     val context = androidx.compose.ui.platform.LocalContext.current
     val selector = LocalMediaSelector.current
     val selectedMedia = selector.selectedMedia.collectAsStateWithLifecycle()
@@ -291,8 +314,21 @@ fun AlbumTimelineScreen(
     val topBarHeight = galleryDetailTopBarHeight()
     val isSelectionActive by selector.isSelectionActive.collectAsStateWithLifecycle()
     val media = mediaState.value.media
+    val foldersOnly = showSubfolderGrid && !mediaState.value.isLoading && media.isEmpty()
+    val folderPinchState = rememberGridPinchZoomState(
+        cellsList = albumCellsList,
+        initialCellsIndex = (albumCellsList.size - subfolderColumns).coerceIn(0, albumCellsList.lastIndex),
+    )
+    LaunchedEffect(foldersOnly) {
+        if (foldersOnly) folderPinchState.updateCellsIndex(albumCellsList.size - subfolderColumns)
+    }
+    LaunchedEffect(folderPinchState.isZooming) {
+        if (foldersOnly && !folderPinchState.isZooming) {
+            subfolderColumns = albumCellsList.size - folderPinchState.currentCellsIndex
+        }
+    }
     val headerCollapsed by rememberDetailHeaderCollapsed(
-        if (isMosaicLayout) mosaicPinchState.gridState else pinchState.gridState
+        if (foldersOnly) folderPinchState.gridState else if (isMosaicLayout) mosaicPinchState.gridState else pinchState.gridState
     )
     val itemsLabel = stringResource(Res.string.s_items, media.size.toString())
     val dateRange = remember(media) { mediaDateRangeLabel(media) }
@@ -325,14 +361,20 @@ fun AlbumTimelineScreen(
                     MediaPageFilterPill(onClick = openFilters)
                 },
             )
-            if (showMergeContent) {
+            if (showMergeContent && !foldersOnly) {
                 AlbumsMergedBanner(
                     constituentAlbums = constituentAlbums,
                     mergesSubfolders = currentAlbum.mergesSubfolders,
                     mergesByName = currentAlbum.mergesByName,
                     dismissible = !isSubGallery,
                     onAlbumClick = onAlbumClick,
-                    onDismiss = { showMergedBanner = false }
+                    onDismiss = { showMergedBanner = false },
+                    gridColumns = subfolderColumns,
+                    gridModifier = Modifier.onGloballyPositioned { folderRegion.coordinates = it }
+                        .graphicsLayer {
+                            scaleX = folderRegion.scale
+                            scaleY = folderRegion.scale
+                        },
                 )
             }
         }
@@ -374,7 +416,43 @@ fun AlbumTimelineScreen(
                 top = topBarHeight,
                 bottom = selectionAwareBottomPadding(paddingValues.calculateBottomPadding() + 128.dp)
             )
-            if (isMosaicLayout) {
+            if (foldersOnly) {
+                // No media rows: use one full-height lazy album grid instead of the centered
+                // media-empty content, which reserved 128dp for controls that do not exist.
+                GridPinchZoomLayout(
+                    state = folderPinchState,
+                    modifier = Modifier.hazeSource(hazeState),
+                    indicatorTopPadding = topBarHeight + 16.dp,
+                ) {
+                    LazyVerticalGrid(
+                        modifier = Modifier.fillMaxSize(),
+                        state = gridState,
+                        columns = gridCells,
+                        contentPadding = PaddingValues(
+                            top = topBarHeight,
+                            bottom = paddingValues.calculateBottomPadding() + 16.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        userScrollEnabled = !folderPinchState.isZooming,
+                    ) {
+                        item(key = "folder_header", span = { GridItemSpan(maxLineSpan) }) { headerContent() }
+                        item(key = "folder_heading", span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                text = stringResource(AlbumsRes.string.album_section_subfolders),
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
+                        }
+                        items(constituentAlbums, key = { "subfolder_${it.id}" }) { album ->
+                            AlbumComponent(
+                                album = album.copy(label = album.relativePath.trim('/').substringAfterLast('/').ifBlank { album.label }),
+                                onItemClick = onAlbumClick,
+                            )
+                        }
+                    }
+                }
+            } else if (isMosaicLayout) {
                 val mosaicGridState = mosaicPinchState.gridState
                 val mappedData by remember(mediaState, albumsGroupMethod, albumGroupByDate) {
                     derivedStateOf {
@@ -401,7 +479,9 @@ fun AlbumTimelineScreen(
                 MosaicPinchZoomLayout(
                     state = mosaicPinchState,
                     indicatorTopPadding = topBarHeight + 16.dp,
+                    alternateRegion = folderRegion.takeIf { showSubfolderGrid },
                 ) { currentColumns ->
+                val displayPlan = rememberMosaicDisplayPlan(mappedData, albumGroupByDate, currentColumns, metadataState)
                 TimelineScroller(
                     modifier = Modifier
                         .padding(gridPaddingValues)
@@ -413,6 +493,7 @@ fun AlbumTimelineScreen(
                         allowHeaders = albumGroupByDate,
                         leadingItemCount = 1,
                         dateSource = mediaState.value.dateSource,
+                        plannedItems = displayPlan.value.orEmpty(),
                     ),
                     headers = headers,
                     state = mosaicGridState,
@@ -421,6 +502,7 @@ fun AlbumTimelineScreen(
                         modifier = Modifier.hazeSource(hazeState),
                         gridState = mosaicGridState,
                         columns = currentColumns,
+                        displayPlan = displayPlan,
                         mediaState = mediaState,
                         metadataState = metadataState,
                         mappedData = mappedData,
@@ -444,6 +526,7 @@ fun AlbumTimelineScreen(
                     state = pinchState,
                     modifier = Modifier.hazeSource(hazeState),
                     indicatorTopPadding = topBarHeight + 16.dp,
+                    alternateRegion = folderRegion.takeIf { showSubfolderGrid },
                 ) {
                     MediaGridView(
                         mediaState = mediaState,
@@ -554,11 +637,13 @@ private fun AlbumsMergedBanner(
     mergesByName: Boolean,
     dismissible: Boolean,
     onAlbumClick: (Album) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    gridColumns: Int? = null,
+    gridModifier: Modifier = Modifier,
 ) {
     val mergedStyle by rememberPreference(SettingsKeys.mergedSubfoldersStyle)
     if (mergesSubfolders && mergedStyle == "grid") {
-        MergedSubfoldersGrid(constituentAlbums, onAlbumClick)
+        MergedSubfoldersGrid(constituentAlbums, onAlbumClick, modifier = gridModifier, columns = gridColumns)
         return
     }
     Surface(
