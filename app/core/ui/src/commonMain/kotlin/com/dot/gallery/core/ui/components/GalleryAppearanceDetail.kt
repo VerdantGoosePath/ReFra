@@ -37,8 +37,8 @@ private fun Float.decimalLabel(): String {
 
 @Composable
 fun ExactValueSlider(title: String, value: Float, min: Float, max: Float, interval: Float,
-                     manualMax: Float = max * 2f, suffix: String, onCommit: (Float) -> Unit) {
-    var draft by remember(value) { mutableStateOf(value.takeIf { it.isFinite() }?.coerceIn(min, manualMax) ?: min) }
+                     manualMax: Float = max * 2f, suffix: String, manualMin: Float = min, integer: Boolean = false, onCommit: (Float) -> Unit) {
+    var draft by remember(value) { mutableStateOf(value.takeIf { it.isFinite() }?.coerceIn(manualMin, manualMax) ?: min) }
     var showEntry by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -53,13 +53,13 @@ fun ExactValueSlider(title: String, value: Float, min: Float, max: Float, interv
     if (showEntry) {
         var entered by remember { mutableStateOf(draft.decimalLabel()) }
         val parsed = entered.replace(',', '.').toFloatOrNull()
-        val valid = parsed != null && parsed.isFinite() && parsed in min..manualMax
+        val valid = parsed != null && parsed.isFinite() && parsed in manualMin..manualMax
         AlertDialog(onDismissRequest = { showEntry = false }, title = { Text(title) },
             text = { OutlinedTextField(value = entered, onValueChange = { entered = it },
-                label = { Text("${min.decimalLabel()}–${manualMax.decimalLabel()} $suffix") },
+                label = { Text("${manualMin.decimalLabel()}–${manualMax.decimalLabel()} $suffix") },
                 singleLine = true, isError = !valid) },
             confirmButton = { TextButton(enabled = valid, onClick = {
-                val exact = (parsed!! * 10f).roundToInt() / 10f
+                val exact = if (integer) parsed!!.roundToInt().toFloat() else (parsed!! * 10f).roundToInt() / 10f
                 draft = exact; onCommit(exact); showEntry = false
             }) { Text("Apply") } },
             dismissButton = { TextButton(onClick = { showEntry = false }) { Text("Cancel") } })

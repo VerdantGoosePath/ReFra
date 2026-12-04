@@ -41,7 +41,7 @@ fun rememberGridVideoSession(
             val center = (layout.viewportStartOffset + layout.viewportEndOffset) / 2f
             val ids = layout.visibleItemsInfo.sortedBy {
                 abs(it.offset.y + it.size.height / 2f - center)
-            }.flatMap { item -> index[item.key] ?: emptyList() }
+            }.flatMap { item -> index[item.key as? String ?: ""] ?: emptyList() }
             // Do not constantly allocate new decoders during a fling. Selected videos
             // retain priority; center-only previews resume after the grid settles.
             val moving = state.isScrollInProgress

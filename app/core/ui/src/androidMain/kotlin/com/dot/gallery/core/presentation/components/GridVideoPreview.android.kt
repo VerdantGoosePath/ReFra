@@ -43,11 +43,10 @@ actual fun GridVideoPreview(media: Media, config: GridVideoAutoplay, fit: Boolea
     var ready by remember(player) { mutableStateOf(false) }
     var rendered by remember(player) { mutableStateOf(false) }
     var videoSize by remember(player) { mutableStateOf(VideoSize.UNKNOWN) }
-    var texture by remember(player) { mutableStateOf<TextureView?>(null) }
     val fade = remember(player) { Animatable(1f) }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
-            override fun onPlaybackStateChanged(state: Int) { ready = state == Player.STATE_READY || state == Player.STATE_ENDED }
+            override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_READY) ready = true }
             override fun onRenderedFirstFrame() { rendered = true }
             override fun onVideoSizeChanged(size: VideoSize) { videoSize = size }
         }
@@ -92,7 +91,6 @@ actual fun GridVideoPreview(media: Media, config: GridVideoAutoplay, fit: Boolea
     }
     AndroidView(
         factory = { TextureView(it).also { view ->
-            texture = view
             player.setVideoTextureView(view)
         } },
         modifier = modifier.graphicsLayer { alpha = if (rendered) fade.value else 0f },

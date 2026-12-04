@@ -87,6 +87,8 @@ fun GalleryLayoutSheet(state: AppBottomSheetState, media: Boolean = false, album
             val layout by rememberPreference(SettingsKeys.timelineLayoutType)
             if (layout == "mosaic") LayoutSwitch("Use actual aspect ratio", SettingsKeys.mosaicActualAspectRatio)
             TileControls(false)
+            LayoutSwitch("Animate GIFs", SettingsKeys.allowGifAnimation)
+            GridVideoAutoplayControls(showMaster = true)
             SheetSectionLabel("Media labels")
             LayoutSwitch("Show media labels", SettingsKeys.showMediaLabels)
             val show by rememberPreference(SettingsKeys.showMediaLabels)

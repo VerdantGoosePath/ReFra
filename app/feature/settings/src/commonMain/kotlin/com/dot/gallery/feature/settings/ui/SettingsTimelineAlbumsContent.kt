@@ -133,6 +133,7 @@ import com.dot.gallery.core.presentation.components.SectionDialogMode
 import com.dot.gallery.core.presentation.components.resolveCellBadgeLayout
 import com.dot.gallery.core.ui.components.BaseSettingsScreen
 import com.dot.gallery.core.ui.components.ChooserPreferenceDetailScreen
+import com.dot.gallery.core.ui.components.GridVideoAutoplayDetail
 import com.dot.gallery.core.ui.components.GalleryAppearanceDetail
 import com.dot.gallery.core.ui.components.MediaLabelDetail
 import com.dot.gallery.core.ui.components.EllipsisPositionDetail
@@ -507,6 +508,7 @@ fun SettingsTimelineAlbumsContent(
                 },
             )
         }
+        "grid_video_autoplay" -> { BackHandler { detailKey = null }; GridVideoAutoplayDetail() }
         DETAIL_GIF_ANIMATION -> {
             BackHandler { detailKey = null }
             SwitchPreferenceDetailScreen(
@@ -842,6 +844,13 @@ private fun TimelineAlbumsListContent(
             screenPosition = Position.Middle
         )
 
+        var gridVideoConfig by rememberPreference(SettingsKeys.gridVideoAutoplay)
+        val gridVideoPref = rememberSwitchPreference(
+            gridVideoConfig.enabled, title = "Autoplay videos in grid", icon = Icons.Filled.PlayArrow,
+            summary = "Muted video previews in the gallery", isChecked = gridVideoConfig.enabled,
+            onCheck = { gridVideoConfig = gridVideoConfig.copy(enabled = it) },
+            onClick = { onDetailClick("grid_video_autoplay") }, screenPosition = Position.Middle
+        )
         val allowGifAnimationPref = rememberSwitchPreference(
             allowGifAnimation,
             title = stringResource(Res.string.allow_gif_animation_title),
@@ -1102,7 +1111,7 @@ private fun TimelineAlbumsListContent(
         )
         return remember(
             visualPrefs, timelineHeader, timelineLayoutPref, timelineOrderPref, groupSimilarMediaPref,
-            allowGifAnimationPref, monthHighlightsPref, headerPlacesPref, floatingDateLabelPref,
+            allowGifAnimationPref, gridVideoPref, monthHighlightsPref, headerPlacesPref, floatingDateLabelPref,
             dateHeaderPref, recheckCaptureDatesPref, topBarPref, storyCardsPref,
             albumsHeader, mergeAlbumsByNamePref, mergedStylePref, pinnedStylePref, albumLabelsOnCoverPref, albumLabelShowCountPref,
             updateModifiedDatePref, albumSectionsPref,
@@ -1117,6 +1126,7 @@ private fun TimelineAlbumsListContent(
                 add(timelineOrderPref)
                 add(groupSimilarMediaPref)
                 add(allowGifAnimationPref)
+                add(gridVideoPref)
                 add(monthHighlightsPref)
                 add(headerPlacesPref)
                 add(floatingDateLabelPref)
