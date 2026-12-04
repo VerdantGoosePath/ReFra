@@ -153,18 +153,15 @@ fun <T : Media> GridPinchZoomScope.MediaGridView(
     }
 
     val hideSearchBarSetting by rememberPreference(SettingsKeys.autoHideSearchBar)
-    val topBarHidden = galleryTopBarHidden(hideSearchBarSetting, isScrolling.value)
-    val searchBarPadding by animateDpAsState(
-        // Read padding during composition: Scaffold mutates its PaddingValues in place, so the
-        // object identity cannot key a cache when the header grows or shrinks.
-        targetValue = if (showSearchBar && !topBarHidden) {
-            maxOf(
-                SearchBarDefaults.InputFieldHeight + searchBarPaddingTop + 8.dp,
-                paddingValues.calculateTopPadding(),
-            )
-        } else if (showSearchBar && topBarHidden) searchBarPaddingTop else 0.dp,
-        label = "searchBarPadding"
-    )
+    val topSnap by rememberPreference(SettingsKeys.topBarSnapOnScroll)
+    val hideProgress = galleryTopBarHideProgress(hideSearchBarSetting, isScrolling.value)
+    // Keep content padding fixed; only the sticky overlay clearance and scrim follow chrome.
+    val fullSearchPadding = maxOf(SearchBarDefaults.InputFieldHeight + searchBarPaddingTop + 8.dp,
+        paddingValues.calculateTopPadding())
+    val targetSearchPadding = if (showSearchBar)
+        searchBarPaddingTop + (fullSearchPadding - searchBarPaddingTop) * (1f - hideProgress) else 0.dp
+    val animatedSearchPadding by animateDpAsState(targetValue = targetSearchPadding, label = "searchBarPadding")
+    val searchBarPadding = if (topSnap) animatedSearchPadding else targetSearchPadding
 
     if (enableStickyHeaders) {
         val stickyHeaderItem by rememberStickyHeaderItem(

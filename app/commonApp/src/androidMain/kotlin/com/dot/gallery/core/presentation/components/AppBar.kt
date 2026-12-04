@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import com.dot.gallery.app.presentation.settings.pane.SettingsHubPane
 import com.dot.gallery.app.presentation.settings.pane.SettingsPanePlaceholder
 import androidx.compose.foundation.layout.Box
@@ -314,27 +315,46 @@ fun AppBarContainer(
     }
 
     val hideUntilScrollFinishes by rememberPreference(SettingsKeys.hideNavUntilScrollFinishes)
-    val trackDirectionalScroll = hideNavBarSetting && !hideUntilScrollFinishes &&
-        !useNavRail && anySelectedRoute && bottomBarState && (!overlayVisible || useGalleryDetail)
-    // Do not carry a hidden bar to another destination, across a mode change, or
-    // back from a full-screen viewer. Idle events intentionally do not reset it.
-    val directionallyHidden = remember(backStackEntry, trackDirectionalScroll) { mutableStateOf(false) }
-    val directionalScrollConnection = remember(backStackEntry, trackDirectionalScroll) {
+    val autoHideTop by rememberPreference(SettingsKeys.autoHideSearchBar)
+    val navigationSnap by rememberPreference(SettingsKeys.navigationSnapOnScroll)
+    val topBarSnap by rememberPreference(SettingsKeys.topBarSnapOnScroll)
+    val navigationSensitivity by rememberPreference(SettingsKeys.navigationScrollSensitivity)
+    val topBarSensitivity by rememberPreference(SettingsKeys.topBarScrollSensitivity)
+    val trackNavigationScroll = hideNavBarSetting && !useNavRail && anySelectedRoute &&
+        bottomBarState && (!overlayVisible || useGalleryDetail)
+    val trackTopScroll = autoHideTop && !overlayVisible &&
+        (anySelectedRoute || currentRoute == Screen.FavoriteScreen())
+    val trackDirectionalScroll = trackNavigationScroll || trackTopScroll
+    // A new destination or changed collapse policy must not inherit another page's offsets.
+    val navigationCollapse = remember(backStackEntry, trackNavigationScroll, navigationSnap) { GalleryScrollCollapse() }
+    val topCollapse = remember(backStackEntry, trackTopScroll, topBarSnap) { GalleryScrollCollapse() }
+    val navigationThreshold = with(density) { scrollSnapThresholdDp(navigationSensitivity).dp.toPx() }
+    val topThreshold = with(density) { scrollSnapThresholdDp(topBarSensitivity).dp.toPx() }
+    val navigationTravel = with(density) { (ComponentSize.NavigationBarHeight + Spacing.Medium * 2).toPx() }
+    val topTravel = with(density) { (GalleryChrome.ToolbarButtonSize + GalleryChrome.ToolbarVerticalPadding * 2).toPx() }
+    val directionalScrollConnection = remember(navigationCollapse, topCollapse, navigationThreshold,
+        topThreshold, navigationTravel, topTravel, trackNavigationScroll, trackTopScroll, navigationSnap, topBarSnap) {
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (trackDirectionalScroll) {
-                    directionallyHidden.value = navigationHiddenAfterScroll(
-                        directionallyHidden.value, consumed.y, available.y, source == NestedScrollSource.UserInput,
-                    )
-                }
+                // At the top a reverse user gesture can reveal the bars even when the list cannot consume it.
+                val delta = if (consumed.y != 0f) consumed.y
+                    else if (source == NestedScrollSource.UserInput && available.y > 0f) available.y else 0f
+                if (trackNavigationScroll) navigationCollapse.scroll(delta, navigationSnap, navigationThreshold, navigationTravel)
+                if (trackTopScroll) topCollapse.scroll(delta, topBarSnap, topThreshold, topTravel)
                 return Offset.Zero
             }
         }
     }
-    val hideForScroll = navigationHiddenForScroll(
-        hideNavBarSetting, hideUntilScrollFinishes, isScrolling, directionallyHidden.value,
-    )
-
+    LaunchedEffect(isScrolling, hideUntilScrollFinishes, navigationCollapse, topCollapse, navigationSnap, topBarSnap) {
+        if (!isScrolling && hideUntilScrollFinishes) {
+            if (navigationSnap) navigationCollapse.reset()
+            if (topBarSnap) topCollapse.reset()
+        }
+    }
+    val hideForScroll = trackNavigationScroll && navigationSnap && navigationCollapse.progress.floatValue >= 1f
+    val navigationScrollModifier = if (!navigationSnap && trackNavigationScroll) {
+        Modifier.graphicsLayer { translationY = size.height * navigationCollapse.progress.floatValue }
+    } else Modifier
     // Wide windows use a rail for both navigation styles. Keeping a compact floating bar on a
     // tablet left content underneath the bar and made the primary destinations hard to reach.
     // The floating rail stays on every non-immersive screen (holding their back button and an
@@ -461,7 +481,7 @@ fun AppBarContainer(
                                 LocalGalleryRailEdge provides floatingRail,
                                 LocalGalleryRailBackHost provides railBackHost.takeIf { floatingRail },
                                 LocalGalleryRailSelectionHost provides railSelectionHost.takeIf { floatingRail },
-                                LocalGalleryDirectionalScrollHidden provides directionallyHidden.takeIf { trackDirectionalScroll },
+                                LocalGalleryTopBarScrollProgress provides topCollapse.progress.takeIf { trackTopScroll },
                             ) {
                                 // Content stays the first child so entering settings never
                                 // recreates the navigation host; the hub only pads it aside.
@@ -564,7 +584,7 @@ fun AppBarContainer(
                             }
                         }
                         AnimatedVisibility(
-                            modifier = Modifier.align(Alignment.BottomCenter).then(overlayIsolationModifier),
+                            modifier = Modifier.align(Alignment.BottomCenter).then(overlayIsolationModifier).then(navigationScrollModifier),
                             visible = showClassicNavbar,
                             enter = slideInVertically { it * 2 },
                             exit = slideOutVertically { it * 2 },
@@ -584,7 +604,7 @@ fun AppBarContainer(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .padding(bottom = rememberBottomBarInset(paddingValues))
-                                .then(overlayIsolationModifier),
+                                .then(overlayIsolationModifier).then(navigationScrollModifier),
                             visible = showMaterialNavbar,
                             enter = slideInVertically { it * 2 },
                             exit = slideOutVertically { it * 2 },

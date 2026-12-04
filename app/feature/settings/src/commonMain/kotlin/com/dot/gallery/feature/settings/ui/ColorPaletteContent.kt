@@ -227,6 +227,7 @@ fun ColorPaletteContent(
     var mapAppearance by rememberMapAppearance()
     var oldNavbar by rememberPreference(SettingsKeys.oldNavbar)
     var autoHideNavBar by rememberPreference(SettingsKeys.autoHideNavBar)
+    var autoHideTop by rememberPreference(SettingsKeys.autoHideSearchBar)
     var hideNavUntilScrollFinishes by rememberPreference(SettingsKeys.hideNavUntilScrollFinishes)
     var dualPane by rememberPreference(SettingsKeys.galleryDualPane)
     var userCartoKey by rememberPreference(SettingsKeys.cartoBasemapKey)
@@ -363,9 +364,15 @@ fun ColorPaletteContent(
                 description = stringResource(Res.string.auto_hide_navigationbar_description),
                 customContent = {
                     Column(modifier = Modifier.padding(top = 16.dp)) {
+                        if (autoHideNavBar) ScrollSnapControls("Navigation bar", SettingsKeys.navigationSnapOnScroll, SettingsKeys.navigationScrollSensitivity)
+                        SettingsItem(item = SettingsEntity.SwitchPreference(
+                            title = "Hide top bar on scroll", isChecked = autoHideTop,
+                            onCheck = { autoHideTop = it }, screenPosition = Position.Alone,
+                        ))
+                        if (autoHideTop) ScrollSnapControls("Top bar", SettingsKeys.topBarSnapOnScroll, SettingsKeys.topBarScrollSensitivity)
                         SettingsItem(item = SettingsEntity.SwitchPreference(
                             title = stringResource(Res.string.hide_nav_until_scroll_finishes),
-                            summary = stringResource(Res.string.hide_nav_until_scroll_finishes_summary),
+                            summary = "Reveal snapped bars when scrolling stops. Continuous bars retain their position.",
                             isChecked = hideNavUntilScrollFinishes,
                             onCheck = { hideNavUntilScrollFinishes = it },
                             screenPosition = Position.Alone,

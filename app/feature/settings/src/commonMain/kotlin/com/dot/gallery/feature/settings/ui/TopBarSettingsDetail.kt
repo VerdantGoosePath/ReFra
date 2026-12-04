@@ -189,6 +189,7 @@ fun TopBarSettingsDetail(support: HomeShortcutSupport, initialPreviewSelecting: 
                         screenPosition = Position.Alone,
                     ),
                 )
+                if (hideOnScroll) ScrollSnapControls("Top bar", SettingsKeys.topBarSnapOnScroll, SettingsKeys.topBarScrollSensitivity)
             }
         },
     )

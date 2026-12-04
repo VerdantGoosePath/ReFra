@@ -123,7 +123,7 @@ import com.dot.gallery.domain.model.MediaState
 import com.dot.gallery.domain.model.MergedSubfolderAlbum
 import com.dot.gallery.domain.model.UriMedia
 import com.dot.gallery.domain.settings.SettingsKeys
-import com.dot.gallery.core.presentation.components.galleryTopBarHidden
+import com.dot.gallery.core.presentation.components.galleryTopBarHideProgress
 import com.dot.gallery.domain.util.MediaOrder
 import com.dot.gallery.domain.util.getUri
 import com.dot.gallery.feature.albums.ui.collections.CollectionComponent
@@ -1261,7 +1261,8 @@ private fun AlbumsTopChrome(
     filterChips: (@Composable (bleed: Dp) -> Unit)?,
 ) {
     val hideSearchBarSetting by rememberPreference(SettingsKeys.autoHideSearchBar)
-    val barVisible = !galleryTopBarHidden(hideSearchBarSetting, isScrolling.value)
+    val topSnap by rememberPreference(SettingsKeys.topBarSnapOnScroll)
+    val hideProgress = galleryTopBarHideProgress(hideSearchBarSetting, isScrolling.value)
     if (filterChips != null) {
         val barPinned by remember(isGrid, gridState, listState) {
             derivedStateOf {
@@ -1283,10 +1284,9 @@ private fun AlbumsTopChrome(
         // Swaps in exactly where the in-list bar leaves, so it must not fade.
         if (barPinned) {
             val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-            val pinnedBarTop by animateDpAsState(
-                targetValue = if (barVisible) contentTopPadding else statusBarTop,
-                label = "albumsFilterBarTop"
-            )
+            val targetBarTop = statusBarTop + (contentTopPadding - statusBarTop) * (1f - hideProgress)
+            val animatedBarTop by animateDpAsState(targetValue = targetBarTop, label = "albumsFilterBarTop")
+            val pinnedBarTop = if (topSnap) animatedBarTop else targetBarTop
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1297,12 +1297,9 @@ private fun AlbumsTopChrome(
             }
         }
     }
-    val topBarScrimZone by animateDpAsState(
-        targetValue = if (barVisible) {
-            SearchBarDefaults.InputFieldHeight + screenTopPadding + 8.dp
-        } else screenTopPadding,
-        label = "topBarScrimZone"
-    )
+    val targetScrimZone = screenTopPadding + (SearchBarDefaults.InputFieldHeight + 8.dp) * (1f - hideProgress)
+    val animatedScrimZone by animateDpAsState(targetValue = targetScrimZone, label = "topBarScrimZone")
+    val topBarScrimZone = if (topSnap) animatedScrimZone else targetScrimZone
     FloatingTopBarScrim(
         barZoneHeight = topBarScrimZone,
         visibility = {

@@ -316,6 +316,10 @@ object SettingsKeys {
     val autoOpenSearchKeyboard = PrefKey.bool("auto_open_search_keyboard", default = true)
     val autoHideNavBar = PrefKey.bool("auto_hide_navigationbar", default = true)
     val hideNavUntilScrollFinishes = PrefKey.bool("hide_nav_until_scroll_finishes", default = true)
+    val navigationSnapOnScroll = PrefKey.bool("navigation_snap_on_scroll", default = true)
+    val topBarSnapOnScroll = PrefKey.bool("top_bar_snap_on_scroll", default = true)
+    val navigationScrollSensitivity = PrefKey.int("navigation_scroll_sensitivity", default = 2)
+    val topBarScrollSensitivity = PrefKey.int("top_bar_scroll_sensitivity", default = 2)
 
     // Date format overrides — blank = follow system (see )
     val rawDateHeaderFormat = PrefKey.string("date_header_format", default = "")

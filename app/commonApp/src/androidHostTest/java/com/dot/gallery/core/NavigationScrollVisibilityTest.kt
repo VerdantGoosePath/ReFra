@@ -2,6 +2,9 @@ package com.dot.gallery.core
 
 import com.dot.gallery.core.presentation.components.navigationHiddenAfterScroll
 import com.dot.gallery.core.presentation.components.navigationHiddenForScroll
+import com.dot.gallery.core.presentation.components.GalleryScrollCollapse
+import com.dot.gallery.core.presentation.components.scrollSnapThresholdDp
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,5 +30,38 @@ class NavigationScrollVisibilityTest {
     fun parentSettingOverridesBothModes() {
         assertFalse(navigationHiddenForScroll(false, true, true, true))
         assertFalse(navigationHiddenForScroll(false, false, true, true))
+    }
+    @Test
+    fun mediumSnapAccumulatesDistanceAndRejectsTinyReversals() {
+        val state = GalleryScrollCollapse()
+        state.scroll(-6f, true, 12f, 80f)
+        assertEquals(0f, state.progress.floatValue, 0.001f)
+        state.scroll(-6f, true, 12f, 80f)
+        assertEquals(1f, state.progress.floatValue, 0.001f)
+        state.scroll(4f, true, 12f, 80f)
+        assertEquals(1f, state.progress.floatValue, 0.001f)
+        state.scroll(-1f, true, 12f, 80f)
+        state.scroll(10f, true, 12f, 80f)
+        assertEquals(1f, state.progress.floatValue, 0.001f)
+        state.scroll(2f, true, 12f, 80f)
+        assertEquals(0f, state.progress.floatValue, 0.001f)
+    }
+
+    @Test
+    fun continuousModeRetainsPartialPositionAndClamps() {
+        val state = GalleryScrollCollapse()
+        state.scroll(-20f, false, 12f, 80f)
+        assertEquals(0.25f, state.progress.floatValue, 0.001f)
+        state.scroll(8f, false, 12f, 80f)
+        assertEquals(0.15f, state.progress.floatValue, 0.001f)
+        state.scroll(-1000f, false, 12f, 80f)
+        assertEquals(1f, state.progress.floatValue, 0.001f)
+        state.scroll(1000f, false, 12f, 80f)
+        assertEquals(0f, state.progress.floatValue, 0.001f)
+    }
+
+    @Test
+    fun higherSensitivityNeedsLessTravel() {
+        for (i in 0..3) assertTrue(scrollSnapThresholdDp(i) > scrollSnapThresholdDp(i + 1))
     }
 }
