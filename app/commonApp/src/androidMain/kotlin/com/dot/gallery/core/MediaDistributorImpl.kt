@@ -4,6 +4,11 @@ import android.content.Context
 import android.net.Uri
 import android.media.MediaScannerConnection
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.dot.gallery.domain.settings.AlbumControlScope
+import com.dot.gallery.domain.settings.AlbumGrouping
+import com.dot.gallery.domain.settings.SettingsKeys
+import com.dot.gallery.domain.settings.resolve
 import com.dot.gallery.core.work.isFinished
 import dev.brewkits.kmpworkmanager.background.domain.TaskEventBus
 import com.dot.gallery.core.presentation.components.FilterKind
@@ -462,6 +467,29 @@ class MediaDistributorImpl @Inject constructor(
             }
             .distinctUntilChanged()
             .stateIn(appScope, prioritySharingMethod, true)
+
+    private fun albumControlsFlow(albumId: Long) = combine(
+        context.activeDataStore.data.map { prefs ->
+            val records = prefs[stringPreferencesKey(SettingsKeys.albumControls.name)]
+                ?.let(SettingsKeys.albumControls::decode).orEmpty()
+            val pathGrouping = prefs[booleanPreferencesKey(SettingsKeys.albumGroupByPath.name)] ?: false
+            records to pathGrouping
+        }.distinctUntilChanged(),
+        albumsFlow,
+        albumMediaSortFlow,
+        albumDateHeaders,
+    ) { (records, pathGrouping), albums, sort, dateHeaders ->
+        val album = AlbumMergeResolver.hierarchyAlbum(albumId, albums.albums, albums.albumsWithBlacklisted)
+            ?: albums.albums.find { it.id == albumId }
+            ?: albums.albumsWithBlacklisted.find { it.id == albumId }
+        val scoped = records.resolve(AlbumControlScope.of(albumId, album))?.takeIf { it.remember }
+        val grouping = scoped?.grouping ?: when {
+            pathGrouping -> AlbumGrouping.PATH
+            dateHeaders -> AlbumGrouping.DATE
+            else -> AlbumGrouping.NONE
+        }
+        (scoped?.sort ?: sort) to grouping
+    }.distinctUntilChanged()
 
     /** Same default as [SettingsKeys.timelineGroupByDate]. */
     private val timelineDateHeaders: StateFlow<Boolean> =
@@ -1146,7 +1174,7 @@ class MediaDistributorImpl @Inject constructor(
                         ),
                         settingsFlow,
                         dateFormatsFlow,
-                        albumMediaSortFlow,
+                        albumControlsFlow(albumId),
                         _cloudCachedMedia,
                         captureTimeIndexFlow
                     ) { values ->
@@ -1155,7 +1183,7 @@ class MediaDistributorImpl @Inject constructor(
                         val settings = values[1] as TimelineSettings?
                         @Suppress("UNCHECKED_CAST")
                         val dateFormats = values[2] as Triple<String, String, String>
-                        val albumSort = values[3] as Settings.Album.LastSort
+                        val (albumSort, grouping) = values[3] as Pair<Settings.Album.LastSort, AlbumGrouping>
                         @Suppress("UNCHECKED_CAST")
                         val cachedNonTrashed = values[4] as List<UriMedia>
                         @Suppress("UNCHECKED_CAST")
@@ -1188,7 +1216,9 @@ class MediaDistributorImpl @Inject constructor(
                             defaultDateFormat = defaultDateFormat,
                             extendedDateFormat = extendedDateFormat,
                             weeklyDateFormat = weeklyDateFormat,
-                            dateSource = albumSort.dateSource
+                            dateSource = albumSort.dateSource,
+                            groupByPath = grouping == AlbumGrouping.PATH,
+                            dateHeadersEnabled = grouping != AlbumGrouping.NONE,
                         )
                     }
                 }
@@ -1271,10 +1301,9 @@ class MediaDistributorImpl @Inject constructor(
                     settingsFlow,
                     _blacklistedAlbumsInternal,
                     dateFormatsFlow,
-                    albumMediaSortFlow,
+                    albumControlsFlow(albumId),
                     groupSimilarMedia,
                     enabledGroupTypes,
-                    albumDateHeaders,
                 ) { values ->
                     val mediaResult = values[0] as Resource<List<UriMedia>>
                     val settings = values[1] as TimelineSettings?
@@ -1285,11 +1314,11 @@ class MediaDistributorImpl @Inject constructor(
                     }
                     @Suppress("UNCHECKED_CAST")
                     val dateFormats = values[3] as Triple<String, String, String>
-                    val albumSort = values[4] as Settings.Album.LastSort
+                    val (albumSort, grouping) = values[4] as Pair<Settings.Album.LastSort, AlbumGrouping>
                     val shouldGroupSimilar = values[5] as Boolean
                     @Suppress("UNCHECKED_CAST")
                     val groupTypes = values[6] as Set<MediaGroupType>
-                    val dateHeadersEnabled = values[7] as Boolean
+                    val dateHeadersEnabled = grouping != AlbumGrouping.NONE
 
                     val (defaultDateFormat, extendedDateFormat, weeklyDateFormat) = dateFormats
 
@@ -1307,6 +1336,7 @@ class MediaDistributorImpl @Inject constructor(
                         groupByYear = pageGrouping.byYear,
                         groupSimilarMedia = shouldGroupSimilar,
                         dateHeadersEnabled = dateHeadersEnabled,
+                        groupByPath = grouping == AlbumGrouping.PATH,
                         enabledGroupTypes = groupTypes,
                         defaultDateFormat = defaultDateFormat,
                         extendedDateFormat = extendedDateFormat,

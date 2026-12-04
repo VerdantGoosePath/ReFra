@@ -65,6 +65,7 @@ import com.dot.gallery.feature.timeline.generated.resources.sort_descending
 import com.dot.gallery.feature.timeline.generated.resources.sort_name_ascending
 import com.dot.gallery.feature.timeline.generated.resources.sort_name_descending
 import com.dot.gallery.feature.timeline.generated.resources.timeline_controls
+import com.dot.gallery.feature.timeline.generated.resources.sort_and_filter
 import com.dot.gallery.feature.timeline.generated.resources.videos
 import org.jetbrains.compose.resources.stringResource
 
@@ -99,7 +100,7 @@ fun TimelineFilterSheet(
     indexProgress: Int?,
     onFilterChange: (TimelineFilter) -> Unit,
     onSortCommit: (LastSort) -> Unit,
-    title: String = stringResource(Res.string.timeline_controls),
+    title: String = stringResource(Res.string.sort_and_filter),
     showFavoritesFilter: Boolean = true,
     showNameSort: Boolean = false,
     dateHeaders: Boolean? = null,
@@ -108,6 +109,10 @@ fun TimelineFilterSheet(
     onRememberFiltersChange: (Boolean) -> Unit = {},
     favoritesGrouping: FavoritesGrouping? = null,
     onFavoritesGroupingChange: (FavoritesGrouping) -> Unit = {},
+    rememberAlbum: Boolean? = null,
+    onRememberAlbumChange: (Boolean) -> Unit = {},
+    rememberDescendants: Boolean = true,
+    onRememberDescendantsChange: (Boolean) -> Unit = {},
 ) {
     if (!sheetState.isVisible) return
     val draftSort = remember(sort) { mutableStateOf(sort) }
@@ -139,6 +144,10 @@ fun TimelineFilterSheet(
             onRememberFiltersChange = onRememberFiltersChange,
             favoritesGrouping = favoritesGrouping,
             onFavoritesGroupingChange = onFavoritesGroupingChange,
+            rememberAlbum = rememberAlbum,
+            onRememberAlbumChange = onRememberAlbumChange,
+            rememberDescendants = rememberDescendants,
+            onRememberDescendantsChange = onRememberDescendantsChange,
         )
     }
 }
@@ -163,7 +172,7 @@ fun ColumnScope.TimelineFilterSheetContent(
     onFilterChange: (TimelineFilter) -> Unit,
     onSortChange: (LastSort) -> Unit,
     onReset: () -> Unit,
-    title: String = stringResource(Res.string.timeline_controls),
+    title: String = stringResource(Res.string.sort_and_filter),
     showFavoritesFilter: Boolean = true,
     showNameSort: Boolean = false,
     dateHeaders: Boolean? = null,
@@ -172,6 +181,10 @@ fun ColumnScope.TimelineFilterSheetContent(
     onRememberFiltersChange: (Boolean) -> Unit = {},
     favoritesGrouping: FavoritesGrouping? = null,
     onFavoritesGroupingChange: (FavoritesGrouping) -> Unit = {},
+    rememberAlbum: Boolean? = null,
+    onRememberAlbumChange: (Boolean) -> Unit = {},
+    rememberDescendants: Boolean = true,
+    onRememberDescendantsChange: (Boolean) -> Unit = {},
 ) {
     SheetHeader(title = title, modifier = Modifier.padding(bottom = 0.dp))
 
@@ -328,12 +341,19 @@ fun ColumnScope.TimelineFilterSheetContent(
         )
     }
 
-    SheetActions {
-        SheetButton(
-            text = stringResource(Res.string.filter_reset),
-            onClick = onReset,
-            style = SheetButtonStyle.Tonal,
-            modifier = Modifier.weight(1f),
+    if (rememberAlbum != null) {
+        SheetOptionRow(
+            title = "Remember for this album",
+            summary = "Keep these sort and filter settings when you return.",
+            trailing = SheetRowTrailing.Switch(rememberAlbum),
+            onClick = { onRememberAlbumChange(!rememberAlbum) },
+            modifier = Modifier.padding(top = 16.dp),
+        )
+        if (rememberAlbum) SheetOptionRow(
+            title = "Apply to descendant subfolders",
+            summary = "More specific subfolder settings take precedence.",
+            trailing = SheetRowTrailing.Switch(rememberDescendants),
+            onClick = { onRememberDescendantsChange(!rememberDescendants) },
         )
     }
 }

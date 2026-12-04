@@ -227,6 +227,8 @@ object SettingsKeys {
     val resolutionBadges = PrefKey.bool("resolution_badges", default = false)
     val resolutionBadgeMinMp = PrefKey.int("resolution_badge_min_mp", default = 24)
     val albumGroupByDate = PrefKey.bool("album_group_by_date", default = true)
+    val albumGroupByPath = PrefKey.bool("album_group_by_path", default = false)
+    val albumControls = PrefKey.serializable("album_controls", emptyList<AlbumControls>(), ListSerializer(AlbumControls.serializer()))
     val mergedSubfoldersStyle = PrefKey.string("merged_subfolders_style", default = "carousel")
     val pinnedAlbumsStyle = PrefKey.string("pinned_albums_style", default = "carousel")
     val mergedSubfolderGridColumns = PrefKey.int("merged_subfolder_grid_columns", default = 2)

@@ -107,6 +107,14 @@ import com.dot.gallery.core.presentation.components.galleryDetailTopBarHeight
 import com.dot.gallery.core.presentation.components.mediaDateRangeLabel
 import com.dot.gallery.core.presentation.components.rememberDetailHeaderCollapsed
 import com.dot.gallery.domain.model.TimelineFilter
+import com.dot.gallery.domain.model.LastSort
+import com.dot.gallery.domain.settings.AlbumControlScope
+import com.dot.gallery.domain.settings.AlbumControls
+import com.dot.gallery.domain.settings.AlbumGrouping
+import com.dot.gallery.domain.settings.resolve
+import com.dot.gallery.domain.settings.put
+import com.dot.gallery.feature.timeline.FavoritesGrouping
+import com.dot.gallery.feature.timeline.filterWithAvailableAlbums
 import com.dot.gallery.feature.timeline.KeepFilterAlbumsAvailable
 import com.dot.gallery.feature.timeline.MediaPageFilterAction
 import com.dot.gallery.feature.timeline.MediaPageFilterPill
@@ -258,22 +266,55 @@ fun AlbumTimelineScreen(
     val cloudAlbumManageViewModel = injectViewModel<CloudAlbumManageViewModel> {cloudAlbumManageViewModel}
     val cloudSettingsByConfigId by CloudRuntimeSettings.settingsByConfigId.collectAsStateWithLifecycle()
 
-    // Sort preferences - saved to DataStore, read by MediaDistributor
-    var albumMediaSort by rememberAlbumMediaSort()
-
-    var albumFilter by rememberSaveable(albumId, stateSaver = TimelineFilterSaver) {
+    var globalSort by rememberAlbumMediaSort()
+    var globalDateHeaders by rememberAlbumGroupByDate()
+    var globalPathHeaders by rememberPreference(SettingsKeys.albumGroupByPath)
+    var albumControls by rememberPreference(SettingsKeys.albumControls)
+    val controlScope = AlbumControlScope.of(albumId, currentAlbum)
+    val scopedControls = albumControls.resolve(controlScope)
+    val rememberAlbum = scopedControls?.remember ?: true
+    val rememberDescendants = scopedControls?.descendants ?: true
+    val globalGrouping = when {
+        globalPathHeaders -> AlbumGrouping.PATH
+        globalDateHeaders -> AlbumGrouping.DATE
+        else -> AlbumGrouping.NONE
+    }
+    val albumMediaSort = scopedControls?.takeIf { it.remember }?.sort ?: globalSort
+    val grouping = scopedControls?.takeIf { it.remember }?.grouping ?: globalGrouping
+    val albumGroupByDate = grouping != AlbumGrouping.NONE
+    var sessionFilter by rememberSaveable(albumId, stateSaver = TimelineFilterSaver) {
         mutableStateOf(TimelineFilter())
+    }
+    val rememberedFilter = scopedControls?.takeIf { it.remember }?.filter ?: sessionFilter
+    fun saveControls(
+        sort: LastSort = albumMediaSort,
+        newGrouping: AlbumGrouping = grouping,
+        filter: TimelineFilter = rememberedFilter,
+        remember: Boolean = rememberAlbum,
+        descendants: Boolean = rememberDescendants,
+    ) {
+        albumControls = albumControls.put(AlbumControls(
+            controlScope, sort, newGrouping, filter, remember, descendants
+        ))
+        if (!remember) {
+            globalSort = sort
+            globalDateHeaders = newGrouping == AlbumGrouping.DATE
+            globalPathHeaders = newGrouping == AlbumGrouping.PATH
+            sessionFilter = filter
+        }
     }
     val filterSheetState = rememberAppBottomSheetState()
     val sourceAlbums = remember(constituentAlbums, albumMediaState.value.media) {
         sourceAlbumsFor(constituentAlbums, albumMediaState.value.media).takeIf { it.size > 1 }.orEmpty()
     }
-    KeepFilterAlbumsAvailable(sourceAlbums, albumFilter) { albumFilter = it }
+    val albumFilter = if (albumMediaState.value.isLoading) rememberedFilter else
+        filterWithAvailableAlbums(rememberedFilter, sourceAlbums.mapTo(hashSetOf()) { it.id })
     val availableYears = rememberAvailableTimelineYears(albumMediaState)
     val openFilters: () -> Unit = { refreshScope.launch { filterSheetState.show() } }
 
     // Media state is already sorted by MediaDistributor based on albumMediaSort
-    val mediaState = rememberFilteredMediaPageState(albumMediaState, albumFilter, sourceAlbums, albumId)
+    val mediaState = rememberFilteredMediaPageState(albumMediaState, albumFilter, sourceAlbums, albumId,
+        groupByPath = grouping == AlbumGrouping.PATH, dateHeadersEnabled = albumGroupByDate)
     val selectedMediaList by selectedMedia(
         media = mediaState.value.media,
         selectedSet = selectedMedia
@@ -308,8 +349,8 @@ fun AlbumTimelineScreen(
         lastMosaicCellIndex = mosaicPinchState.currentColumnsIndex
     }
 
-    var albumGroupByDate by rememberAlbumGroupByDate()
-    val albumsGroupMethod by rememberAlbumsGroupMethod()
+    val dateGroupMethod by rememberAlbumsGroupMethod()
+    val albumsGroupMethod = if (grouping == AlbumGrouping.DATE) dateGroupMethod else Settings.Misc.GROUP_NORMAL
     val timelineLayoutType by rememberTimelineLayoutType()
     val isMosaicLayout = timelineLayoutType == Settings.Misc.LAYOUT_MOSAIC
     val hazeState = LocalHazeState.current
@@ -622,12 +663,16 @@ fun AlbumTimelineScreen(
             availableYears = availableYears,
             availableAlbums = sourceAlbums,
             indexProgress = null,
-            onFilterChange = { albumFilter = it },
-            onSortCommit = { albumMediaSort = it },
+            onFilterChange = { saveControls(filter = it) },
+            onSortCommit = { saveControls(sort = it) },
             title = mediaPageControlsTitle(),
             showNameSort = true,
-            dateHeaders = albumGroupByDate,
-            onDateHeadersChange = { albumGroupByDate = it },
+            favoritesGrouping = FavoritesGrouping.valueOf(grouping.name),
+            onFavoritesGroupingChange = { saveControls(newGrouping = AlbumGrouping.valueOf(it.name)) },
+            rememberAlbum = rememberAlbum,
+            onRememberAlbumChange = { saveControls(remember = it) },
+            rememberDescendants = rememberDescendants,
+            onRememberDescendantsChange = { saveControls(descendants = it) },
         )
     }
 }
