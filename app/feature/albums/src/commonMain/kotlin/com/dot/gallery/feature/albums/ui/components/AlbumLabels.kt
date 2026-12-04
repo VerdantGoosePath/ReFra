@@ -34,6 +34,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.dot.gallery.feature.albums.ui.util.formatSizeShort
+import com.dot.gallery.core.ui.settings.rememberPreference
+import com.dot.gallery.domain.settings.SettingsKeys
+import com.dot.gallery.core.presentation.components.rememberGalleryLabelOverflow
 
 const val AlbumCoverLabelTag = "Album.CoverLabel"
 const val AlbumLabelNameTag = "Album.LabelName"
@@ -73,8 +76,10 @@ fun albumCoverLabelMetrics(coverWidth: Dp): AlbumCoverLabelMetrics {
 @Composable
 internal fun albumCornerRadius(interactionSource: InteractionSource): Dp {
     val pressed by interactionSource.collectIsPressedAsState()
+    val appearance by rememberPreference(SettingsKeys.albumAppearance)
+    val base = appearance.cornerDp(true).dp
     val radius by animateDpAsState(
-        targetValue = if (pressed) 32.dp else 16.dp,
+        targetValue = if (pressed) base + 16.dp else base,
         label = "cornerRadius",
     )
     return radius
@@ -97,7 +102,7 @@ private fun AlbumNameRow(name: String, count: Long?, style: TextStyle, color: Co
             style = style,
             color = color,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            overflow = rememberGalleryLabelOverflow(),
         )
         if (count != null) {
             Text(

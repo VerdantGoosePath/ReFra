@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.key
 import com.dot.gallery.core.ui.settings.rememberPreference
+import com.dot.gallery.core.presentation.components.rememberGalleryLabelOverflow
 import com.dot.gallery.domain.settings.SettingsKeys
 import com.dot.gallery.feature.albums.generated.resources.album_section_pinned
 import com.dot.gallery.feature.albums.generated.resources.album_section_subfolders
@@ -136,7 +137,7 @@ private fun PinnedAlbumCard(
                 style = MaterialTheme.typography.titleMedium,
                 color = Color.White,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                overflow = rememberGalleryLabelOverflow(),
             )
             Text(
                 text = pluralStringResource(
@@ -213,7 +214,7 @@ fun CarouselPinnedAlbums(
             .fillMaxWidth()
             .bleedHorizontally(bleed),
         contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(gap),
     ) {
         items(items = albumList, key = { it.id }) { album ->
             PinnedAlbumCard(
@@ -367,7 +368,9 @@ fun AlbumSectionGrid(
     explicitColumns: Int? = null,
     card: @Composable (Album, Modifier) -> Unit,
 ) {
-    Column(modifier = modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+    val appearance by rememberPreference(SettingsKeys.albumAppearance)
+    val gap = appearance.spacingDp(true).dp
+    Column(modifier = modifier.fillMaxWidth().padding(vertical = gap)) {
         if (title != null) Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
@@ -376,9 +379,9 @@ fun AlbumSectionGrid(
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val columns = explicitColumns?.coerceIn(1, 7) ?: (maxWidth / 140.dp).toInt().coerceIn(2, 6)
             val rows = remember(albums, columns) { albums.chunked(columns) }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(gap)) {
                 rows.forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                         row.forEach { album ->
                             key(album.id) { card(album, Modifier.weight(1f)) }
                         }

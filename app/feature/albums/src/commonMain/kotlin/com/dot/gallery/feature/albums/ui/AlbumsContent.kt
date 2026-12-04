@@ -277,6 +277,8 @@ fun AlbumsContent(
         }
     }
 
+    val albumAppearance by rememberPreference(SettingsKeys.albumAppearance)
+    val albumGap = albumAppearance.spacingDp(true).dp
     val showPinnedAlbums by rememberPreference(SettingsKeys.showPinnedAlbums)
     val pinnedStyle by rememberPreference(SettingsKeys.pinnedAlbumsStyle)
     var pinnedExpanded by rememberSaveable { mutableStateOf(true) }
@@ -480,8 +482,8 @@ fun AlbumsContent(
                                 top = innerPaddingValues.calculateTopPadding(),
                                 bottom = bottomBarInset + 16.dp + 64.dp
                             ),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(albumGap),
+                            horizontalArrangement = Arrangement.spacedBy(albumGap)
                         ) {
                             if (header != null) {
                                 item(

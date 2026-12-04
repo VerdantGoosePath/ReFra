@@ -276,6 +276,12 @@ private fun <T : Media> GridPinchZoomScope.MediaGridContentWithHeaders(
     allowSharedElements: Boolean = true,
 ) {
     val feedbackManager = rememberFeedbackManager()
+    val appearance by rememberPreference(SettingsKeys.thumbnailAppearance)
+    val thumbnailGap = appearance.spacingDp(false).dp
+    val mediaLabels by rememberPreference(SettingsKeys.showMediaLabels)
+    val labelsOnThumbnail by rememberPreference(SettingsKeys.mediaLabelsOnThumbnail)
+    val labelFontSize by rememberPreference(SettingsKeys.mediaLabelFontSize)
+    val labelOverflow = rememberGalleryLabelOverflow()
     val headers by rememberedDerivedState(mediaState.value) {
         mediaState.value.headers
     }
@@ -388,8 +394,8 @@ private fun <T : Media> GridPinchZoomScope.MediaGridContentWithHeaders(
         val resolutionBadgeMinMp by rememberPreference(SettingsKeys.resolutionBadgeMinMp)
         val cloudSyncStates by LocalMediaDistributor.current.cloudSyncStates.collectAsStateWithLifecycle()
         val cloudBackedUpIds by rememberedDerivedState(mediaState.value) { mediaState.value.cloudBackups.keys }
-        val cellState = remember(isSelectionActive, selectedMedia.value, favoriteIconPosition, resolutionBadges, resolutionBadgeMinMp, cloudSyncStates, cloudBackedUpIds, showFavoriteIcon) {
-            MediaCellState(isSelectionActive, selectedMedia.value, favoriteIconPosition, cloudSyncStates, cloudBackedUpIds, resolutionBadges = resolutionBadges, resolutionBadgeMinMp = resolutionBadgeMinMp, showFavoriteIcon = showFavoriteIcon)
+        val cellState = remember(isSelectionActive, selectedMedia.value, favoriteIconPosition, resolutionBadges, resolutionBadgeMinMp, cloudSyncStates, cloudBackedUpIds, showFavoriteIcon, appearance, mediaLabels, labelsOnThumbnail, labelFontSize, labelOverflow) {
+            MediaCellState(isSelectionActive, selectedMedia.value, favoriteIconPosition, cloudSyncStates, cloudBackedUpIds, resolutionBadges = resolutionBadges, resolutionBadgeMinMp = resolutionBadgeMinMp, showFavoriteIcon = showFavoriteIcon, thumbnailCornerDp = appearance.cornerDp(false), showMediaLabels = mediaLabels, labelsOnThumbnail = labelsOnThumbnail, mediaLabelFontSize = labelFontSize, labelOverflow = labelOverflow)
         }
         // publish debounced scroll-motion so cells load the cheap MOTION tier
         // during a fling and refine only once the grid settles.
@@ -419,8 +425,8 @@ private fun <T : Media> GridPinchZoomScope.MediaGridContentWithHeaders(
             columns = gridCells,
             contentPadding = paddingValues,
             userScrollEnabled = canScroll,
-            horizontalArrangement = Arrangement.spacedBy(1.dp),
-            verticalArrangement = Arrangement.spacedBy(1.dp)
+            horizontalArrangement = Arrangement.spacedBy(thumbnailGap),
+            verticalArrangement = Arrangement.spacedBy(thumbnailGap)
         ) {
             topContent()
 
@@ -512,6 +518,12 @@ private fun <T : Media> GridPinchZoomScope.MediaGridContent(
     allowSharedElements: Boolean = true,
 ) {
     val feedbackManager = rememberFeedbackManager()
+    val appearance by rememberPreference(SettingsKeys.thumbnailAppearance)
+    val thumbnailGap = appearance.spacingDp(false).dp
+    val mediaLabels by rememberPreference(SettingsKeys.showMediaLabels)
+    val labelsOnThumbnail by rememberPreference(SettingsKeys.mediaLabelsOnThumbnail)
+    val labelFontSize by rememberPreference(SettingsKeys.mediaLabelFontSize)
+    val labelOverflow = rememberGalleryLabelOverflow()
     val items by rememberedDerivedState(mediaState.value) {
         mediaState.value.media
     }
@@ -573,8 +585,8 @@ private fun <T : Media> GridPinchZoomScope.MediaGridContent(
     val resolutionBadges by rememberPreference(SettingsKeys.resolutionBadges)
     val resolutionBadgeMinMp by rememberPreference(SettingsKeys.resolutionBadgeMinMp)
     val cloudSyncStates by LocalMediaDistributor.current.cloudSyncStates.collectAsStateWithLifecycle()
-    val cellState = remember(selectionActive, selectedMedia.value, favoriteIconPosition, resolutionBadges, resolutionBadgeMinMp, cloudSyncStates, showFavoriteIcon) {
-        MediaCellState(selectionActive, selectedMedia.value, favoriteIconPosition, cloudSyncStates, resolutionBadges = resolutionBadges, resolutionBadgeMinMp = resolutionBadgeMinMp, showFavoriteIcon = showFavoriteIcon)
+    val cellState = remember(selectionActive, selectedMedia.value, favoriteIconPosition, resolutionBadges, resolutionBadgeMinMp, cloudSyncStates, showFavoriteIcon, appearance, mediaLabels, labelsOnThumbnail, labelFontSize, labelOverflow) {
+        MediaCellState(selectionActive, selectedMedia.value, favoriteIconPosition, cloudSyncStates, resolutionBadges = resolutionBadges, resolutionBadgeMinMp = resolutionBadgeMinMp, showFavoriteIcon = showFavoriteIcon, thumbnailCornerDp = appearance.cornerDp(false), showMediaLabels = mediaLabels, labelsOnThumbnail = labelsOnThumbnail, mediaLabelFontSize = labelFontSize, labelOverflow = labelOverflow)
     }
     // publish debounced scroll-motion for the header-less media grid too.
     val thumbnailMotion = rememberThumbnailMotionState({ gridState.isScrollInProgress })
@@ -603,8 +615,8 @@ private fun <T : Media> GridPinchZoomScope.MediaGridContent(
         columns = gridCells,
         contentPadding = paddingValues,
         userScrollEnabled = canScroll,
-        horizontalArrangement = Arrangement.spacedBy(1.dp),
-        verticalArrangement = Arrangement.spacedBy(1.dp)
+        horizontalArrangement = Arrangement.spacedBy(thumbnailGap),
+        verticalArrangement = Arrangement.spacedBy(thumbnailGap)
     ) {
         topContent()
 

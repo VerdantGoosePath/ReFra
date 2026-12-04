@@ -331,10 +331,8 @@ fun SettingsItem(
     }
     val seekTrailing: @Composable () -> Unit = {
         require(item.currentValue != null) { "Current value must not be null" }
-        val text by rememberedDerivedState {
-            val value = currentSeekValue?.times(item.valueMultiplier)?.roundToLong().toString()
-            if (!item.seekSuffix.isNullOrEmpty()) "$value ${item.seekSuffix}" else value
-        }
+        val value = currentSeekValue?.times(item.valueMultiplier)?.roundToLong().toString()
+        val text = if (!item.seekSuffix.isNullOrEmpty()) "$value ${item.seekSuffix}" else value
         Text(
             text = text,
             textAlign = TextAlign.End,

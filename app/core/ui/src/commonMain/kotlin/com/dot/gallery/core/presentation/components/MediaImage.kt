@@ -67,6 +67,10 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -110,6 +114,50 @@ fun <T : Media> MediaImage(
     fitThumbnail: Boolean = false,
     onItemSelect: (T) -> Unit,
 ) {
+    val cellState = LocalMediaCellState.current
+    val belowLabel = cellState?.showMediaLabels == true && !cellState.labelsOnThumbnail
+    val fontSize = cellState?.mediaLabelFontSize ?: 14f
+    val overflow = cellState?.labelOverflow ?: TextOverflow.MiddleEllipsis
+    if (!belowLabel) {
+        MediaImageTile(modifier, media, metadataState, stackCount, isCloudGroup, aspectRatio,
+            canClick, onMediaClick, fitThumbnail, onItemSelect)
+        return
+    }
+    Layout(modifier = modifier, content = {
+        MediaImageTile(Modifier, media, metadataState, stackCount, isCloudGroup, aspectRatio,
+            canClick, onMediaClick, fitThumbnail, onItemSelect)
+        Box(Modifier.fillMaxWidth().padding(horizontal = 2.dp), contentAlignment = Alignment.CenterStart) {
+            Text(media.label, fontSize = fontSize.coerceIn(7f, 56f).sp, maxLines = 1, overflow = overflow)
+        }
+    }) { measurables, constraints ->
+        val labelHeight = mediaLabelHeight(fontSize).roundToPx().coerceAtMost(constraints.maxHeight)
+        val photoConstraints = constraints.copy(
+            minHeight = (constraints.minHeight - labelHeight).coerceAtLeast(0),
+            maxHeight = if (constraints.hasBoundedHeight) (constraints.maxHeight - labelHeight).coerceAtLeast(0)
+                else Constraints.Infinity,
+        )
+        val photo = measurables[0].measure(photoConstraints)
+        val label = measurables[1].measure(Constraints.fixed(photo.width, labelHeight))
+        layout(photo.width, (photo.height + label.height).coerceIn(constraints.minHeight, constraints.maxHeight)) {
+            photo.placeRelative(0, 0)
+            label.placeRelative(0, photo.height)
+        }
+    }
+}
+
+@Composable
+private fun <T : Media> MediaImageTile(
+    modifier: Modifier,
+    media: T,
+    metadataState: State<MediaMetadataState>,
+    stackCount: Int,
+    isCloudGroup: Boolean,
+    aspectRatio: Float,
+    canClick: () -> Boolean,
+    onMediaClick: (T) -> Unit,
+    fitThumbnail: Boolean,
+    onItemSelect: (T) -> Unit,
+) {
     val effectiveAspectRatio = aspectRatio
     val selector = LocalMediaSelector.current
     val cellState = LocalMediaCellState.current
@@ -128,8 +176,8 @@ fun <T : Media> MediaImage(
     val viewer = LocalMediaViewerOverlayController.current
     val isPreviewed = LocalGalleryDetailPane.current &&
         viewer?.visible == true && viewer.currentMediaId == media.id
-    val metadata by rememberedDerivedState(metadataState.value) {
-        metadataState.value.metadataMap[media.id]
+    val metadata by remember(metadataState, media.id) {
+        derivedStateOf { metadataState.value.metadataMap[media.id] }
     }
     val rotationTracker = LocalMediaRotationTracker.current
     // Per-cell view of the shared tracker: only this cell recomposes when its entry changes.
@@ -173,8 +221,9 @@ fun <T : Media> MediaImage(
         strokeSize = 0.dp
         strokeColor = Color.Transparent
     }
-    val roundedShape = remember(selectedShapeSize, isPreviewed) {
-        RoundedCornerShape(if (isPreviewed) 24.dp else selectedShapeSize)
+    val baseRadius = (cellState?.thumbnailCornerDp ?: 0f).dp
+    val roundedShape = remember(selectedShapeSize, isPreviewed, baseRadius) {
+        RoundedCornerShape(if (isPreviewed) maxOf(24.dp, baseRadius) else maxOf(baseRadius, selectedShapeSize))
     }
     val prefetcher = LocalMediaPrefetcher.current
 
@@ -486,6 +535,12 @@ fun <T : Media> MediaImage(
             }
         }
 
+        if (cellState?.showMediaLabels == true && cellState.labelsOnThumbnail) {
+            Text(text = media.label, fontSize = cellState.mediaLabelFontSize.coerceIn(7f, 56f).sp,
+                color = Color.White, maxLines = 1, overflow = cellState.labelOverflow,
+                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.62f)).padding(horizontal = 4.dp, vertical = 2.dp))
+        }
         if (selectionState) {
             Box(
                 modifier = Modifier

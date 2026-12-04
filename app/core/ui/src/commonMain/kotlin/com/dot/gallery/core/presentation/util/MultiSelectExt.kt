@@ -12,6 +12,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import com.dot.gallery.core.presentation.components.justifiedMosaicGeometry
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.toIntRect
@@ -95,7 +96,8 @@ fun Modifier.mosaicGridDragHandler(
     gridKeyToMediaIds: Map<String, List<Long>>,
     justifiedRowRatios: Map<String, List<Float>> = emptyMap(),
     justifiedColumns: Int = 4,
-) = pointerInput(orderedGridKeys, gridKeyToMediaIds, justifiedRowRatios, justifiedColumns) {
+    justifiedSpacing: Dp = 1.dp,
+) = pointerInput(orderedGridKeys, gridKeyToMediaIds, justifiedRowRatios, justifiedColumns, justifiedSpacing) {
     val padL = contentPadding.calculateLeftPadding(layoutDirection).toPx()
 
     var initialIndex: Int? = null
@@ -107,7 +109,7 @@ fun Modifier.mosaicGridDragHandler(
     fun rowIndexAt(raw: Offset): Int? {
         val hit = lazyGridState.hitInfoAt(raw, padL) ?: return null
         val ratios = justifiedRowRatios[hit.key] ?: return null
-        val geometry = justifiedMosaicGeometry(hit.width, 1.dp.roundToPx(), ratios, justifiedColumns)
+        val geometry = justifiedMosaicGeometry(hit.width, justifiedSpacing.roundToPx(), ratios, justifiedColumns)
         val x = if (layoutDirection == LayoutDirection.Rtl) (1f - hit.normalizedX) * hit.width - 1f
             else hit.normalizedX * hit.width
         val cell = geometry.cellAt(x) ?: return null

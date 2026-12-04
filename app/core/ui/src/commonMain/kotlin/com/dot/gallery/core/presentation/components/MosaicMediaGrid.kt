@@ -299,6 +299,12 @@ fun <T : Media> MosaicMediaGrid(
     }
 
     val safeColumns = safeMosaicColumns(columns)
+    val appearance by rememberPreference(SettingsKeys.thumbnailAppearance)
+    val thumbnailGap = appearance.spacingDp(false).dp
+    val mediaLabels by rememberPreference(SettingsKeys.showMediaLabels)
+    val labelsOnThumbnail by rememberPreference(SettingsKeys.mediaLabelsOnThumbnail)
+    val labelFontSize by rememberPreference(SettingsKeys.mediaLabelFontSize)
+    val labelOverflow = rememberGalleryLabelOverflow()
     val actualAspectRatio by rememberPreference(SettingsKeys.mosaicActualAspectRatio)
     val plan = displayPlan ?: rememberMosaicDisplayPlan(mappedData, allowHeaders, columns, metadataState)
     val displayItems = plan.value
@@ -469,8 +475,8 @@ fun <T : Media> MosaicMediaGrid(
         val resolutionBadges by rememberPreference(SettingsKeys.resolutionBadges)
         val resolutionBadgeMinMp by rememberPreference(SettingsKeys.resolutionBadgeMinMp)
         val cloudSyncStates by LocalMediaDistributor.current.cloudSyncStates.collectAsStateWithLifecycle()
-        val cellState = remember(isSelectionActive, selectedMedia.value, favoriteIconPosition, resolutionBadges, resolutionBadgeMinMp, cloudSyncStates, showFavoriteIcon) {
-            MediaCellState(isSelectionActive, selectedMedia.value, favoriteIconPosition, cloudSyncStates, resolutionBadges = resolutionBadges, resolutionBadgeMinMp = resolutionBadgeMinMp, showFavoriteIcon = showFavoriteIcon)
+        val cellState = remember(isSelectionActive, selectedMedia.value, favoriteIconPosition, resolutionBadges, resolutionBadgeMinMp, cloudSyncStates, showFavoriteIcon, appearance, mediaLabels, labelsOnThumbnail, labelFontSize, labelOverflow) {
+            MediaCellState(isSelectionActive, selectedMedia.value, favoriteIconPosition, cloudSyncStates, resolutionBadges = resolutionBadges, resolutionBadgeMinMp = resolutionBadgeMinMp, showFavoriteIcon = showFavoriteIcon, thumbnailCornerDp = appearance.cornerDp(false), showMediaLabels = mediaLabels, labelsOnThumbnail = labelsOnThumbnail, mediaLabelFontSize = labelFontSize, labelOverflow = labelOverflow)
         }
         // publish debounced scroll-motion for the mosaic grid too.
         val thumbnailMotion = rememberThumbnailMotionState({ gridState.isScrollInProgress })
@@ -498,12 +504,13 @@ fun <T : Media> MosaicMediaGrid(
                     gridKeyToMediaIds = gridKeyToMediaIds,
                     justifiedRowRatios = justifiedRowRatios,
                     justifiedColumns = columns,
+                     justifiedSpacing = thumbnailGap,
                 ),
             columns = GridCells.Fixed(safeColumns),
             contentPadding = paddingValues,
             userScrollEnabled = canScroll,
-            horizontalArrangement = Arrangement.spacedBy(1.dp),
-            verticalArrangement = Arrangement.spacedBy(1.dp)
+            horizontalArrangement = Arrangement.spacedBy(thumbnailGap),
+            verticalArrangement = Arrangement.spacedBy(thumbnailGap)
         ) {
             if (aboveGridContent != null) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "aboveGrid") {
@@ -586,7 +593,7 @@ fun <T : Media> MosaicMediaGrid(
                             Column(modifier = Modifier.fillMaxSize()) {
                                 Row(modifier = Modifier.weight(1f)) {
                                     for (i in 0..1) {
-                                        if (i > 0) Spacer(Modifier.width(1.dp))
+                                        if (i > 0) Spacer(Modifier.width(thumbnailGap))
                                         val mi = items.getOrNull(i)
                                         if (mi != null) {
                                             with(sharedTransitionScope) {
@@ -619,10 +626,10 @@ fun <T : Media> MosaicMediaGrid(
                                         } else Spacer(Modifier.weight(1f))
                                     }
                                 }
-                                Spacer(Modifier.height(1.dp))
+                                Spacer(Modifier.height(thumbnailGap))
                                 Row(modifier = Modifier.weight(1f)) {
                                     for (i in 2..3) {
-                                        if (i > 2) Spacer(Modifier.width(1.dp))
+                                        if (i > 2) Spacer(Modifier.width(thumbnailGap))
                                         val mi = items.getOrNull(i)
                                         if (mi != null) {
                                             with(sharedTransitionScope) {
@@ -696,8 +703,9 @@ fun <T : Media> MosaicMediaGrid(
                                     }
                                 }
                             ) { measurables, constraints ->
-                                val geometry = justifiedMosaicGeometry(constraints.maxWidth, 1.dp.roundToPx(), ratios, columns)
-                                val height = geometry.height.coerceIn(constraints.minHeight, constraints.maxHeight)
+                                val geometry = justifiedMosaicGeometry(constraints.maxWidth, thumbnailGap.roundToPx(), ratios, columns)
+                                val labelHeight = if (mediaLabels && !labelsOnThumbnail) mediaLabelHeight(labelFontSize).roundToPx() else 0
+                                val height = (geometry.height + labelHeight).coerceIn(constraints.minHeight, constraints.maxHeight)
                                 val children = measurables.mapIndexed { i, measurable ->
                                     measurable.measure(Constraints.fixed(geometry.widths.getOrElse(i) { 0 }, height))
                                 }
@@ -712,7 +720,7 @@ fun <T : Media> MosaicMediaGrid(
                         } else Box(modifier = Modifier.aspectRatio(0.5f)) {
                             Column(modifier = Modifier.fillMaxSize()) {
                                 for (i in 0..1) {
-                                    if (i > 0) Spacer(Modifier.height(1.dp))
+                                    if (i > 0) Spacer(Modifier.height(thumbnailGap))
                                     val mi = pairItems.getOrNull(i)
                                     if (mi != null) {
                                         with(sharedTransitionScope) {

@@ -7,6 +7,7 @@ package com.dot.gallery.core.presentation.components
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.text.style.TextOverflow
 import com.dot.gallery.cloud.core.SyncState
 import com.dot.gallery.domain.settings.SettingsKeys
 
@@ -29,6 +30,11 @@ data class MediaCellState(
     val resolutionBadges: Boolean = false,
     val resolutionBadgeMinMp: Int = SettingsKeys.resolutionBadgeMinMp.default,
     val showFavoriteIcon: Boolean = true,
+    val thumbnailCornerDp: Float = 0f,
+    val showMediaLabels: Boolean = false,
+    val labelsOnThumbnail: Boolean = false,
+    val mediaLabelFontSize: Float = 14f,
+    val labelOverflow: TextOverflow = TextOverflow.MiddleEllipsis,
 )
 
 /** Null by default: callers that don't provide it (search, picker) fall back to per-cell collection. */

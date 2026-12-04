@@ -72,6 +72,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import com.dot.gallery.core.presentation.components.rememberGalleryLabelOverflow
 import androidx.compose.ui.unit.dp
 import com.dot.gallery.cloud.core.ProviderType
 import com.dot.gallery.core.presentation.components.ConfirmationSheet
@@ -169,10 +170,11 @@ fun AlbumComponent(
     // The "new album" placeholder is an outlined icon, not a photo to lay text over.
     val coverLabel = labelsOnCover && !(album.id == -200L && album.count == 0L)
     val thumbnailInteraction = remember { MutableInteractionSource() }
+    val appearance by rememberPreference(SettingsKeys.albumAppearance)
     Column(
         modifier = modifier
             .alpha(if (isEnabled) 1f else 0.4f)
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = appearance.spacingDp(true).dp),
     ) {
         AlbumOptionSheet(
             album = album,
@@ -429,6 +431,7 @@ fun AlbumRowComponent(
             Text(
                 text = album.label,
                 maxLines = 1,
+                overflow = rememberGalleryLabelOverflow(),
                 style = MaterialTheme.typography.titleMedium
             )
             Text(

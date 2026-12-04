@@ -133,6 +133,9 @@ import com.dot.gallery.core.presentation.components.SectionDialogMode
 import com.dot.gallery.core.presentation.components.resolveCellBadgeLayout
 import com.dot.gallery.core.ui.components.BaseSettingsScreen
 import com.dot.gallery.core.ui.components.ChooserPreferenceDetailScreen
+import com.dot.gallery.core.ui.components.GalleryAppearanceDetail
+import com.dot.gallery.core.ui.components.MediaLabelDetail
+import com.dot.gallery.core.ui.components.EllipsisPositionDetail
 import com.dot.gallery.core.ui.components.PreferenceOption
 import com.dot.gallery.core.ui.components.SettingsItem
 import com.dot.gallery.core.ui.components.SwitchPreferenceDetailScreen
@@ -368,6 +371,12 @@ fun SettingsTimelineAlbumsContent(
     var showSelectionTitles by rememberPreference(SettingsKeys.selectionTitles)
 
     when (detailKey) {
+        "thumbnail_spacing", "thumbnail_roundness", "album_spacing", "album_roundness" -> {
+            BackHandler { detailKey = null }
+            GalleryAppearanceDetail(albums = detailKey?.startsWith("album_") == true, spacing = detailKey?.endsWith("spacing") == true)
+        }
+        "media_labels" -> { BackHandler { detailKey = null }; MediaLabelDetail() }
+        "ellipsis_position" -> { BackHandler { detailKey = null }; EllipsisPositionDetail() }
         DETAIL_TIMELINE_LAYOUT -> {
             BackHandler { detailKey = null }
             ChooserPreferenceDetailScreen(
@@ -1083,8 +1092,16 @@ private fun TimelineAlbumsListContent(
             screenPosition = Position.Bottom
         )
 
+        val visualPrefs = listOf(
+            SettingsEntity.Preference(title = "Thumbnail spacing", onClick = { onDetailClick("thumbnail_spacing") }, screenPosition = Position.Middle),
+            SettingsEntity.Preference(title = "Thumbnail corner roundness", onClick = { onDetailClick("thumbnail_roundness") }, screenPosition = Position.Middle),
+            SettingsEntity.Preference(title = "Show media labels", onClick = { onDetailClick("media_labels") }, screenPosition = Position.Middle),
+            SettingsEntity.Preference(title = "Album spacing", onClick = { onDetailClick("album_spacing") }, screenPosition = Position.Middle),
+            SettingsEntity.Preference(title = "Album corner roundness", onClick = { onDetailClick("album_roundness") }, screenPosition = Position.Middle),
+            SettingsEntity.Preference(title = "Ellipsis position", onClick = { onDetailClick("ellipsis_position") }, screenPosition = Position.Middle),
+        )
         return remember(
-            timelineHeader, timelineLayoutPref, timelineOrderPref, groupSimilarMediaPref,
+            visualPrefs, timelineHeader, timelineLayoutPref, timelineOrderPref, groupSimilarMediaPref,
             allowGifAnimationPref, monthHighlightsPref, headerPlacesPref, floatingDateLabelPref,
             dateHeaderPref, recheckCaptureDatesPref, topBarPref, storyCardsPref,
             albumsHeader, mergeAlbumsByNamePref, mergedStylePref, pinnedStylePref, albumLabelsOnCoverPref, albumLabelShowCountPref,
@@ -1096,6 +1113,7 @@ private fun TimelineAlbumsListContent(
             mutableStateListOf<SettingsEntity>().apply {
                 add(timelineHeader)
                 add(timelineLayoutPref)
+                addAll(visualPrefs.take(3))
                 add(timelineOrderPref)
                 add(groupSimilarMediaPref)
                 add(allowGifAnimationPref)
@@ -1111,12 +1129,14 @@ private fun TimelineAlbumsListContent(
                 add(mergeAlbumsByNamePref)
                 add(mergedStylePref)
                 add(pinnedStylePref)
+                addAll(visualPrefs.subList(3, 5))
                 add(albumLabelsOnCoverPref)
                 add(albumLabelShowCountPref)
                 add(updateModifiedDatePref)
                 add(albumSectionsPref)
 
                 add(displayHeader)
+                add(visualPrefs[5])
                 add(dateHeadersPref)
                 add(groupMethodPref)
                 add(thumbnailBadgesPref)

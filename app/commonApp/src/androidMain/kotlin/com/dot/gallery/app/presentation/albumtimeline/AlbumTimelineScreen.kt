@@ -242,6 +242,8 @@ fun AlbumTimelineScreen(
     val showMergeContent = hasMergeInfo && (isSubGallery || showMergedBanner)
     val mergedStyle by rememberPreference(SettingsKeys.mergedSubfoldersStyle)
     val showSubfolderGrid = showMergeContent && currentAlbum?.mergesSubfolders == true && mergedStyle == "grid"
+    val albumAppearance by rememberPreference(SettingsKeys.albumAppearance)
+    val albumGap = albumAppearance.spacingDp(true).dp
     var subfolderColumns by rememberPreference(SettingsKeys.mergedSubfolderGridColumns)
     val folderRegion = remember(albumId) { GridPinchRegion() }
     SideEffect {
@@ -432,8 +434,8 @@ fun AlbumTimelineScreen(
                             top = topBarHeight,
                             bottom = paddingValues.calculateBottomPadding() + 16.dp,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(albumGap),
+                        horizontalArrangement = Arrangement.spacedBy(albumGap),
                         userScrollEnabled = !folderPinchState.isZooming,
                     ) {
                         item(key = "folder_header", span = { GridItemSpan(maxLineSpan) }) { headerContent() }
