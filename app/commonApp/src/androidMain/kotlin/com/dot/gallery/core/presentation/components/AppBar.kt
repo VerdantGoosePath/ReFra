@@ -104,6 +104,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dot.gallery.ui.theme.GalleryChrome
 import com.dot.gallery.core.ui.settings.rememberPreference
 import com.dot.gallery.domain.settings.SettingsKeys
+import com.dot.gallery.domain.settings.NavigationButtonKind
+import com.dot.gallery.domain.settings.validNavigationButtons
+import com.dot.gallery.domain.model.AlbumMergeResolver
+import com.dot.gallery.core.LocalMediaDistributor
+import com.dot.gallery.domain.model.AlbumState
+import com.dot.gallery.domain.model.Album
 import com.dot.gallery.core.util.or
 import com.dot.gallery.feature.editor.adjustments.varfilter.Pop
 import com.dot.gallery.feature.viewer.ViewerDismissState
@@ -202,25 +208,58 @@ private fun rememberRailStartPadding(): Dp {
 
 private val RailCutoutGap = 6.dp
 
+/** Only existing, visible and unlocked albums can be reached through a shortcut. */
+internal fun shortcutAlbum(id: Long, albums: AlbumState, locked: Set<Long>): Album? {
+    val album = AlbumMergeResolver.hierarchyAlbum(id, albums.albums, albums.albumsWithBlacklisted)
+        ?: albums.albums.firstOrNull { it.id == id }
+        ?: albums.albumsWithBlacklisted.firstOrNull { raw ->
+            raw.id == id && albums.albums.any { id in it.sourceAlbumIds }
+        }
+    return album?.takeUnless { it.isLocked || it.id in locked || it.sourceAlbumIds.any { source -> source in locked } }
+}
+
 @Composable
 fun rememberNavigationItems(): List<NavigationItem> {
     val timelineTitle = stringResource(Res.string.nav_timeline)
     val libraryTitle = stringResource(Res.string.library)
-    return remember(timelineTitle, libraryTitle) {
-        listOf(
-            NavigationItem(
-                name = timelineTitle,
-                route = Screen.TimelineScreen.route,
-                icon = Icons.Outlined.Photo,
-            ),
-            NavigationItem(
-                name = libraryTitle,
-                route = Screen.LibraryScreen(),
-                icon = GalleryIcons.Library
-            )
-        )
+    val configured by rememberPreference(SettingsKeys.navigationButtons)
+    val buttons = remember(configured) { configured.validNavigationButtons() }
+    val distributor = LocalMediaDistributor.current
+    val albums by distributor.albumsFlow.collectAsStateWithLifecycle()
+    val locked by distributor.lockedAlbumsFlow.collectAsStateWithLifecycle()
+    return remember(buttons, timelineTitle, libraryTitle, albums, locked) {
+        val lockedIds = locked.mapTo(HashSet()) { it.id }
+        buttons.mapNotNull { button ->
+            val (name, route) = when (button.kind) {
+                NavigationButtonKind.TIMELINE -> timelineTitle to Screen.TimelineScreen.route
+                NavigationButtonKind.LIBRARY -> libraryTitle to Screen.LibraryScreen()
+                NavigationButtonKind.FAVORITES -> "Favourites" to Screen.FavoriteScreen()
+                NavigationButtonKind.SETTINGS -> "Settings" to Screen.SettingsScreen()
+                NavigationButtonKind.ALBUM -> {
+                    val album = button.albumId?.let { shortcutAlbum(it, albums, lockedIds) } ?: return@mapNotNull null
+                    button.label to Screen.AlbumViewScreen.album(album.id, album.label)
+                }
+            }
+            NavigationItem(name, route, button.navigationIcon())
+        }.ifEmpty {
+            listOf(NavigationItem(timelineTitle, Screen.TimelineScreen.route, Icons.Outlined.Photo))
+        }
     }
 }
+
+private fun albumIdFromNavigationRoute(route: String): Long? =
+    route.takeIf { it.startsWith(Screen.AlbumViewScreen.route + "?") }
+        ?.substringAfter("albumId=", "")?.substringBefore('&')?.toLongOrNull()
+
+internal fun navigationEntryRoute(entry: NavBackStackEntry?, items: List<NavigationItem>): String? {
+    val route = entry?.destination?.route ?: return null
+    if (route != Screen.AlbumViewScreen.albumAndName()) return route
+    val id = entry.arguments?.getLong("albumId") ?: return route
+    return items.firstOrNull { albumIdFromNavigationRoute(it.route) == id }?.route ?: route
+}
+
+internal fun isNavigationRoot(route: String?, items: List<NavigationItem>): Boolean =
+    route == Screen.TimelineScreen.route || route == Screen.LibraryScreen() || items.any { it.route == route }
 
 const val AppBarOverlayContentTag = "AppBarContainer.Overlay"
 
@@ -253,6 +292,7 @@ fun AppBarContainer(
     var dualPaneEnabled by rememberPreference(SettingsKeys.galleryDualPane)
     var paneFraction by rememberPreference(SettingsKeys.galleryPaneFraction)
     val currentRoute = backStackEntry?.destination?.route
+    val selectedNavigationRoute = navigationEntryRoute(backStackEntry, bottomNavItems)
     val windowWidth = with(density) { window.width.toDp() }
     // Any screen that opens the overlay viewer (timeline, albums, favorites, trash, search,
     // locations, people...) keeps its content beside it; the standalone viewer route cannot.
@@ -270,7 +310,7 @@ fun AppBarContainer(
     val useOldNavbar by rememberOldNavbar()
     val hideNavBarSetting by rememberAutoHideNavBar()
     val anySelectedRoute = remember(backStackEntry, bottomNavItems) {
-        bottomNavItems.any { it.route == backStackEntry?.destination?.route }
+        isNavigationRoot(selectedNavigationRoute, bottomNavItems)
     }
 
     val hideUntilScrollFinishes by rememberPreference(SettingsKeys.hideNavUntilScrollFinishes)
@@ -497,7 +537,7 @@ fun AppBarContainer(
                             } + fadeOut(),
                         ) {
                             if (useOldNavbar) {
-                                val railRoute = rememberRouteWhileLeaving(currentRoute)
+                                val railRoute = rememberRouteWhileLeaving(selectedNavigationRoute)
                                 ClassicNavigationRail(
                                     selectedRoute = railRoute,
                                     navigationItems = bottomNavItems,
@@ -508,7 +548,7 @@ fun AppBarContainer(
                                 )
                             } else {
                                 GalleryNavigationRailContent(
-                                    selectedRoute = backStackEntry?.destination?.route,
+                                    selectedRoute = selectedNavigationRoute,
                                     navigationItems = bottomNavItems,
                                     onClick = { onNavItemClick(navController, it, scrollToTop) },
                                     // On search itself the circle leaves, growing into the bar.
@@ -530,7 +570,7 @@ fun AppBarContainer(
                             exit = slideOutVertically { it * 2 },
                         ) {
                             // Keeps its selection and Search item while sliding out into search.
-                            val barRoute = rememberRouteWhileLeaving(currentRoute)
+                            val barRoute = rememberRouteWhileLeaving(selectedNavigationRoute)
                             ClassicNavBar(
                                 selectedRoute = barRoute,
                                 navigationItems = bottomNavItems,
@@ -616,7 +656,15 @@ private fun onNavItemClick(
 ) {
     // Re-tapping the already-selected tab scrolls that screen back to the top
     // instead of doing nothing. Otherwise navigate to the tab.
-    if (route == navController.currentDestination?.route) {
+    val albumId = albumIdFromNavigationRoute(route)
+    val current = navController.currentBackStackEntry
+    if (albumId != null) {
+        if (current?.destination?.route != Screen.AlbumViewScreen.albumAndName() ||
+            current.arguments?.getLong("albumId") != albumId) {
+            // Album arguments must not restore another album's saved tab state.
+            navController.navigate(route) { launchSingleTop = true }
+        }
+    } else if (route == navController.currentDestination?.route) {
         scrollToTop.requestScrollToTop(route)
     } else {
         navigate(navController, route)
@@ -654,7 +702,7 @@ fun GalleryNavBar(
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) = GalleryNavigationBarContent(
     modifier = modifier,
-    selectedRoute = backStackEntry?.destination?.route,
+    selectedRoute = navigationEntryRoute(backStackEntry, navigationItems),
     navigationItems = navigationItems,
     onClick = onClick,
     onSearchClick = onSearchClick,

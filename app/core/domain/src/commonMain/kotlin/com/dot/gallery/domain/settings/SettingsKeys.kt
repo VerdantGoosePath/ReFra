@@ -305,6 +305,7 @@ object SettingsKeys {
     val lastScreen = PrefKey.string("last_screen", default = LAUNCH_ROUTE_TIMELINE)
     val forcedLastScreen = PrefKey.bool("forced_last_screen", default = false)
     val oldNavbar = PrefKey.bool("old_navbar", default = false)
+    val navigationButtons = PrefKey.serializable("navigation_buttons", defaultNavigationButtons(), ListSerializer(NavigationButtonSpec.serializer()))
     val autoHideSearchBar = PrefKey.bool("auto_hide_searchbar", default = true)
     /** Large windows keep the gallery beside the viewer instead of opening it fullscreen. */
     val galleryDualPane = PrefKey.bool("gallery_dual_pane", default = true)

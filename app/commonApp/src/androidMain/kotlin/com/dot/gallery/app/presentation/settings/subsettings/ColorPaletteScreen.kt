@@ -23,6 +23,11 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.dot.gallery.core.Settings
+import com.dot.gallery.core.LocalMediaDistributor
+import com.dot.gallery.core.ui.settings.rememberPreference
+import com.dot.gallery.domain.settings.SettingsKeys
+import com.dot.gallery.domain.model.AlbumMergeResolver
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dot.gallery.core.Settings.Misc.rememberAppLogoAlias
 import com.dot.gallery.core.Settings.Misc.rememberAppNameAlias
 import com.dot.gallery.core.util.SdkCompat
@@ -80,7 +85,26 @@ fun ColorPaletteScreen() {
         }
     }
 
+    val distributor = LocalMediaDistributor.current
+    val albums by distributor.albumsFlow.collectAsStateWithLifecycle()
+    val locked by distributor.lockedAlbumsFlow.collectAsStateWithLifecycle()
+    val hierarchical by rememberPreference(SettingsKeys.hierarchicalSubfolders)
+    val lockedIds = remember(locked) { locked.mapTo(HashSet()) { it.id } }
+    val roots = remember(albums, lockedIds) {
+        albums.albums.filterNot { it.isLocked || it.id in lockedIds || it.sourceAlbumIds.any { id -> id in lockedIds } }
+    }
     ColorPaletteContent(
+        navigationAlbums = roots,
+        navigationAlbumChildren = { parent ->
+            val raw = albums.albumsWithBlacklisted
+            val children = if (hierarchical && parent.mergesSubfolders) {
+                AlbumMergeResolver.immediateSubfolders(parent, raw)
+            } else if (parent.mergesSubfolders) {
+                val byId = raw.associateBy { it.id }
+                parent.sourceAlbumIds.mapNotNull(byId::get).filter { it.id != parent.id }
+            } else emptyList()
+            children.filterNot { it.isLocked || it.id in lockedIds || it.sourceAlbumIds.any { id -> id in lockedIds } }
+        },
         state = ColorPaletteState(
             supportsBlur = SdkCompat.supportsBlur,
             mapsEnabled = BuildConfig.MAPS_ENABLED,

@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import com.dot.gallery.core.presentation.util.NavigationItem
 
 /** Shared label/icon visuals for the classic bar and rail. */
@@ -20,6 +21,8 @@ internal fun NavigationItemLabel(item: NavigationItem) = Text(
     text = item.name,
     fontWeight = FontWeight.Medium,
     style = MaterialTheme.typography.bodyMedium,
+    maxLines = 1,
+    overflow = TextOverflow.Ellipsis,
 )
 
 @Stable

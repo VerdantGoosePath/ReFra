@@ -250,9 +250,9 @@ fun NavigationComp(
     }
     val allowBlur by rememberAllowBlur()
 
-    LaunchedEffect(navBackStackEntry, isSelectionActive, libraryEditMode) {
+    LaunchedEffect(navBackStackEntry, isSelectionActive, libraryEditMode, bottomNavEntries) {
         navBackStackEntry?.destination?.route?.let { route ->
-            bottomBarState.value = bottomNavEntries.any { it.route == route } && !isSelectionActive && !libraryEditMode
+            bottomBarState.value = isNavigationRoot(navigationEntryRoute(navBackStackEntry, bottomNavEntries), bottomNavEntries) && !isSelectionActive && !libraryEditMode
             if (route != Screen.VaultScreen()) {
                 shouldSkipAuth.value = false
             }

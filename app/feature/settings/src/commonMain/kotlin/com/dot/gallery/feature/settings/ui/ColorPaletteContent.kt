@@ -111,6 +111,7 @@ import com.dot.gallery.core.ui.components.settingsFocusGroup
 import com.dot.gallery.core.ui.components.settingsFocusTarget
 import com.dot.gallery.core.ui.settings.rememberPreference
 import com.dot.gallery.domain.settings.SettingsKeys
+import com.dot.gallery.domain.model.Album
 import com.dot.gallery.feature.settings.generated.resources.Res
 import com.dot.gallery.feature.settings.generated.resources.amoled_mode_description
 import com.dot.gallery.feature.settings.generated.resources.amoled_mode_requires_dark
@@ -190,6 +191,7 @@ private const val DETAIL_APP_ICON = "app_icon"
 private const val DETAIL_OLD_NAVBAR = "old_navbar"
 private const val DETAIL_HIDE_NAV = "hide_nav"
 private const val DETAIL_DUAL_PANE = "dual_pane"
+private const val DETAIL_NAV_BUTTONS = "nav_buttons"
 
 /** Which circle of the Appearance theme picker is selected, in display order. */
 private enum class ThemeMode { Light, Auto, Dark }
@@ -205,6 +207,8 @@ fun ColorPaletteContent(
     state: ColorPaletteState,
     appIcon: (@Composable (alias: String) -> Unit)? = null,
     onAppAliasChange: (name: String, logo: String) -> Unit = { _, _ -> },
+    navigationAlbums: List<Album> = emptyList(),
+    navigationAlbumChildren: (Album) -> List<Album> = { emptyList() },
 ) {
     var detailKey by rememberSaveable { mutableStateOf<String?>(null) }
     val contentScrollState = rememberScrollState()
@@ -371,6 +375,11 @@ fun ColorPaletteContent(
             )
             return
         }
+        DETAIL_NAV_BUTTONS -> {
+            BackHandler { detailKey = null }
+            NavigationButtonsDetail(navigationAlbums, navigationAlbumChildren, onBack = { detailKey = null })
+            return
+        }
         DETAIL_DUAL_PANE -> {
             BackHandler { detailKey = null }
             SwitchPreferenceDetailScreen(
@@ -473,6 +482,11 @@ fun ColorPaletteContent(
         onCheck = { oldNavbar = it },
         onClick = { detailKey = DETAIL_OLD_NAVBAR },
         screenPosition = Position.Top
+    )
+    val navigationButtonsPref = rememberPreference(
+        title = "Navigation buttons", icon = Icons.Outlined.Tune,
+        summary = "Add, remove and reorder destinations and album shortcuts",
+        onClick = { detailKey = DETAIL_NAV_BUTTONS }, screenPosition = Position.Middle,
     )
     val autoHideNavBarPref = rememberSwitchPreference(
         autoHideNavBar,
@@ -670,6 +684,7 @@ fun ColorPaletteContent(
 
         SettingsItem(item = navigationHeader)
         SettingsItem(item = oldNavbarPref)
+        SettingsItem(item = navigationButtonsPref)
         SettingsItem(item = autoHideNavBarPref)
         SettingsItem(item = dualPanePref)
 
