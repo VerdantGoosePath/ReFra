@@ -223,6 +223,7 @@ fun AlbumsContent(
     onCollectionDelete: (CollectionWithCount) -> Unit = {},
     onCollectionTogglePin: (CollectionWithCount) -> Unit = {},
     onCollectionEditAlbums: (CollectionWithCount) -> Unit = {},
+    onCollectionChangeCover: (CollectionWithCount) -> Unit = {},
     onCreateCollection: () -> Unit = {},
     onMoveToSection: ((Album) -> Unit)? = null,
     onToggleSectionExpanded: (AlbumSectionWithAlbums, Boolean) -> Unit = { _, _ -> },
@@ -766,6 +767,7 @@ fun AlbumsContent(
                                     onDelete = onCollectionDelete,
                                     onTogglePin = onCollectionTogglePin,
                                     onEditAlbums = onCollectionEditAlbums,
+                                    onChangeCover = onCollectionChangeCover,
                                     onRearrange = onRearrange,
                                     collectionThumbnailModel = collectionThumbnailModel
                                 )
@@ -1111,6 +1113,7 @@ fun AlbumsContent(
                                 onDelete = onCollectionDelete,
                                 onTogglePin = onCollectionTogglePin,
                                 onEditAlbums = onCollectionEditAlbums,
+                                    onChangeCover = onCollectionChangeCover,
                                 onRearrange = onRearrange,
                                 collectionThumbnailModel = collectionThumbnailModel
                             )

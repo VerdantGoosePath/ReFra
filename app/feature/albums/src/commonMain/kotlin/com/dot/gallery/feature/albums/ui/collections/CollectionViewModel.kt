@@ -25,6 +25,28 @@ class CollectionViewModel @Inject constructor(
         repository.getCollectionsWithCount()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
+    fun createWithMembers(name: String, albumIds: List<Long>, mediaIds: List<Long>, cover: Long?) {
+        viewModelScope.launch(IODispatcher) {
+            val id = repository.insertCollection(Collection(label = name, coverMediaId = cover))
+            if (albumIds.isNotEmpty()) repository.addAlbumsToCollection(id, albumIds.distinct())
+            if (mediaIds.isNotEmpty()) repository.addMediaListToCollection(id, mediaIds.distinct())
+        }
+    }
+
+    fun addMembers(id: Long, albumIds: List<Long>, mediaIds: List<Long>) {
+        viewModelScope.launch(IODispatcher) {
+            if (albumIds.isNotEmpty()) repository.addAlbumsToCollection(id, albumIds.distinct())
+            if (mediaIds.isNotEmpty()) repository.addMediaListToCollection(id, mediaIds.distinct())
+        }
+    }
+
+    fun editNameAndCover(id: Long, name: String, cover: Long?) {
+        viewModelScope.launch(IODispatcher) {
+            repository.updateCollectionLabel(id, name)
+            repository.updateCollectionCover(id, cover)
+        }
+    }
+
     fun createCollection(name: String, onCreated: ((Long) -> Unit)? = null) {
         viewModelScope.launch(IODispatcher) {
             val id = repository.insertCollection(

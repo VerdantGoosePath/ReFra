@@ -71,7 +71,10 @@ import com.dot.gallery.core.util.SdkCompat
 import com.dot.gallery.core.toggleNavigationBar
 import com.dot.gallery.domain.model.Media
 import com.dot.gallery.domain.model.MediaState
-import com.dot.gallery.feature.albums.ui.collections.CollectionSheet
+import com.dot.gallery.feature.albums.ui.collections.CollectionMediaPickerSheet
+import com.dot.gallery.domain.model.AlbumMergeResolver
+import com.dot.gallery.core.ui.settings.rememberPreference
+import com.dot.gallery.domain.settings.SettingsKeys
 import com.dot.gallery.feature.albums.ui.collections.DeleteCollectionSheet
 import com.dot.gallery.feature.albums.ui.components.AlbumGroupSheet
 import com.dot.gallery.feature.albums.ui.components.DeleteGroupSheet
@@ -514,6 +517,8 @@ fun NavigationComp(
                 var collectionDialogMode by remember { mutableStateOf("create") }
                 var collectionDialogId by remember { mutableStateOf<Long?>(null) }
                 var collectionDialogInitialName by remember { mutableStateOf("") }
+                var collectionDialogCover by remember { mutableStateOf<Long?>(null) }
+                val hierarchicalPicker by rememberPreference(SettingsKeys.hierarchicalSubfolders)
                 val deleteCollectionSheetState = rememberAppBottomSheetState()
                 var pendingDeleteCollectionId by remember { mutableStateOf<Long?>(null) }
 
@@ -537,17 +542,25 @@ fun NavigationComp(
                     },
                 )
 
-                CollectionSheet(
-                    sheetState = collectionSheetState,
+                CollectionMediaPickerSheet(
+                    state = collectionSheetState,
                     mode = collectionDialogMode,
                     initialName = collectionDialogInitialName,
-                    onCreateCollection = { name ->
-                        eventHandler.navigate(
-                            Screen.CollectionAlbumSelectorScreen.collectionName(name)
-                        )
+                    collectionId = collectionDialogId,
+                    initialCover = collectionDialogCover,
+                    children = { parent, raw ->
+                        if (!parent.mergesSubfolders) emptyList()
+                        else if (hierarchicalPicker) AlbumMergeResolver.immediateSubfolders(parent, raw)
+                        else raw.filter { it.id in parent.sourceAlbumIds && it.id != parent.id }
                     },
-                    onRenameCollection = { newName ->
-                        collectionDialogId?.let { albumsViewModel.renameCollection(it, newName) }
+                    onSave = { name, albumIds, mediaIds, cover ->
+                        val id = collectionDialogId
+                        when (collectionDialogMode) {
+                            "create" -> albumCollectionViewModel.createWithMembers(name, albumIds, mediaIds, cover)
+                            "add" -> id?.let { albumCollectionViewModel.addMembers(it, albumIds, mediaIds) }
+                            "cover" -> id?.let { albumCollectionViewModel.updateCover(it, cover) }
+                            else -> id?.let { albumCollectionViewModel.editNameAndCover(it, name, cover) }
+                        }
                     }
                 )
 
@@ -637,6 +650,7 @@ fun NavigationComp(
                         collectionDialogMode = "rename"
                         collectionDialogId = cwc.collection.id
                         collectionDialogInitialName = cwc.collection.label
+                        collectionDialogCover = cwc.collection.coverMediaId
                         scope.launch { collectionSheetState.show() }
                     },
                     onCollectionDelete = { cwc ->
@@ -650,14 +664,24 @@ fun NavigationComp(
                         )
                     },
                     onCollectionEditAlbums = { cwc ->
-                        eventHandler.navigate(
-                            Screen.CollectionAlbumSelectorScreen.collectionId(cwc.collection.id)
-                        )
+                        collectionDialogMode = "add"
+                        collectionDialogId = cwc.collection.id
+                        collectionDialogInitialName = cwc.collection.label
+                        collectionDialogCover = cwc.collection.coverMediaId
+                        scope.launch { collectionSheetState.show() }
+                    },
+                    onCollectionChangeCover = { cwc ->
+                        collectionDialogMode = "cover"
+                        collectionDialogId = cwc.collection.id
+                        collectionDialogInitialName = cwc.collection.label
+                        collectionDialogCover = cwc.collection.coverMediaId
+                        scope.launch { collectionSheetState.show() }
                     },
                     onCreateCollection = {
                         collectionDialogMode = "create"
                         collectionDialogId = null
                         collectionDialogInitialName = ""
+                        collectionDialogCover = null
                         scope.launch { collectionSheetState.show() }
                     },
                     onMoveToSection = if (albumSectionsEnabled) { album ->
@@ -1277,17 +1301,25 @@ fun NavigationComp(
                     collections.find { it.collection.id == collectionId }?.collection?.label ?: ""
                 }
 
+                val addMediaSheet = rememberAppBottomSheetState()
+                val addMediaScope = rememberCoroutineScope()
+                val hierarchicalPicker by rememberPreference(SettingsKeys.hierarchicalSubfolders)
+                CollectionMediaPickerSheet(
+                    state = addMediaSheet, mode = "add", collectionId = collectionId,
+                    children = { parent, raw ->
+                        if (!parent.mergesSubfolders) emptyList()
+                        else if (hierarchicalPicker) AlbumMergeResolver.immediateSubfolders(parent, raw)
+                        else raw.filter { it.id in parent.sourceAlbumIds && it.id != parent.id }
+                    },
+                    onSave = { _, albumIds, mediaIds, _ -> collectionViewModel.addMembers(collectionId, albumIds, mediaIds) }
+                )
                 CollectionViewScreen(
                     collectionId = collectionId,
                     collectionName = collectionName,
                     paddingValues = paddingValues,
                     isScrolling = isScrolling,
                     metadataState = metadataState(),
-                    onEditAlbums = {
-                        eventHandler.navigate(
-                            Screen.CollectionAlbumSelectorScreen.collectionId(collectionId)
-                        )
-                    },
+                    onEditAlbums = { addMediaScope.launch { addMediaSheet.show() } },
                     sharedTransitionScope = sharedTransitionScope,
                     animatedContentScope = this
                 )

@@ -80,6 +80,7 @@ fun CollectionComponent(
     onDelete: ((CollectionWithCount) -> Unit)? = null,
     onTogglePin: ((CollectionWithCount) -> Unit)? = null,
     onEditAlbums: ((CollectionWithCount) -> Unit)? = null,
+    onChangeCover: ((CollectionWithCount) -> Unit)? = null,
     /** Opens the album arrange screen; null while the albums cannot be arranged. */
     onRearrange: (() -> Unit)? = null,
     collectionThumbnailModel: CollectionThumbnailModel = { null },
@@ -91,7 +92,7 @@ fun CollectionComponent(
 
     val renameTitle = stringResource(Res.string.rename_collection)
     val deleteTitle = stringResource(Res.string.delete_collection)
-    val addAlbumsTitle = stringResource(Res.string.select_albums_for_collection)
+    val addAlbumsTitle = "Add media"
     val rearrangeTitle = stringResource(Res.string.rearrange)
     val pinTitle = stringResource(
         if (collection.isPinned) Res.string.unpin_collection else Res.string.pin_collection
@@ -103,7 +104,7 @@ fun CollectionComponent(
     val tertiaryContainer = MaterialTheme.colorScheme.tertiaryContainer
     val onTertiaryContainer = MaterialTheme.colorScheme.onTertiaryContainer
 
-    val optionList = remember(collection.isPinned, onRename, onDelete, onTogglePin, onEditAlbums, onRearrange) {
+    val optionList = remember(collection.isPinned, onRename, onDelete, onTogglePin, onEditAlbums, onChangeCover, onRearrange) {
         mutableListOf(
             OptionItem(
                 icon = Icons.Outlined.LibraryAdd,
@@ -143,6 +144,14 @@ fun CollectionComponent(
                         onRename?.invoke(collectionWithCount)
                     }
                 }
+            ),
+            OptionItem(
+                icon = Icons.Outlined.Collections,
+                text = "Change cover",
+                containerColor = tertiaryContainer,
+                contentColor = onTertiaryContainer,
+                enabled = onChangeCover != null,
+                onClick = { scope.launch { appBottomSheetState.hide(); onChangeCover?.invoke(collectionWithCount) } }
             ),
             OptionItem(
                 icon = Icons.Outlined.Delete,
@@ -309,6 +318,7 @@ fun CollectionRowComponent(
     onDelete: ((CollectionWithCount) -> Unit)? = null,
     onTogglePin: ((CollectionWithCount) -> Unit)? = null,
     onEditAlbums: ((CollectionWithCount) -> Unit)? = null,
+    onChangeCover: ((CollectionWithCount) -> Unit)? = null,
     /** Opens the album arrange screen; null while the albums cannot be arranged. */
     onRearrange: (() -> Unit)? = null,
     collectionThumbnailModel: CollectionThumbnailModel = { null },
@@ -320,7 +330,7 @@ fun CollectionRowComponent(
 
     val renameTitle = stringResource(Res.string.rename_collection)
     val deleteTitle = stringResource(Res.string.delete_collection)
-    val addAlbumsTitle = stringResource(Res.string.select_albums_for_collection)
+    val addAlbumsTitle = "Add media"
     val rearrangeTitle = stringResource(Res.string.rearrange)
     val pinTitle = stringResource(
         if (collection.isPinned) Res.string.unpin_collection else Res.string.pin_collection
@@ -332,7 +342,7 @@ fun CollectionRowComponent(
     val tertiaryContainer = MaterialTheme.colorScheme.tertiaryContainer
     val onTertiaryContainer = MaterialTheme.colorScheme.onTertiaryContainer
 
-    val optionList = remember(collection.isPinned, onRename, onDelete, onTogglePin, onEditAlbums, onRearrange) {
+    val optionList = remember(collection.isPinned, onRename, onDelete, onTogglePin, onEditAlbums, onChangeCover, onRearrange) {
         mutableListOf(
             OptionItem(
                 icon = Icons.Outlined.LibraryAdd,
@@ -372,6 +382,14 @@ fun CollectionRowComponent(
                         onRename?.invoke(collectionWithCount)
                     }
                 }
+            ),
+            OptionItem(
+                icon = Icons.Outlined.Collections,
+                text = "Change cover",
+                containerColor = tertiaryContainer,
+                contentColor = onTertiaryContainer,
+                enabled = onChangeCover != null,
+                onClick = { scope.launch { appBottomSheetState.hide(); onChangeCover?.invoke(collectionWithCount) } }
             ),
             OptionItem(
                 icon = Icons.Outlined.Delete,

@@ -176,7 +176,7 @@ fun CollectionViewContent(
     val itemsLabel = stringResource(Res.string.s_items, media.size.toString())
     val dateRange = remember(media) { mediaDateRangeLabel(media) }
     val collectionLabel = stringResource(Res.string.detail_collection)
-    val editLabel = stringResource(Res.string.edit)
+    val editLabel = "Add media"
     val slideshowLabel = stringResource(Res.string.detail_slideshow)
     val startSlideshow: (() -> Unit)? = if (onSlideshow != null && media.isNotEmpty()) {
         { onSlideshow(mediaState.value.pagerMedia.firstOrNull()?.id ?: media.first().id) }
