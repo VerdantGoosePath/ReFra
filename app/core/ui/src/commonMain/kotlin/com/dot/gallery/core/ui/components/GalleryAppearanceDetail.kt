@@ -37,27 +37,27 @@ private fun Float.decimalLabel(): String {
 
 @Composable
 fun ExactValueSlider(title: String, value: Float, min: Float, max: Float, interval: Float,
-                     manualMax: Float = max * 2f, suffix: String, manualMin: Float = min, integer: Boolean = false, onCommit: (Float) -> Unit) {
+                     manualMax: Float = max * 2f, suffix: String, manualMin: Float = min, integer: Boolean = false, manualEntryContent: (@Composable () -> Unit)? = null, onCommit: (Float) -> Unit) {
     var draft by remember(value) { mutableStateOf(value.takeIf { it.isFinite() }?.coerceIn(manualMin, manualMax) ?: min) }
     var showEntry by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
             Text(title, style = MaterialTheme.typography.titleMedium)
-            TextButton(onClick = { showEntry = true }) { Text("${draft.decimalLabel()} $suffix") }
+            TextButton(onClick = { showEntry = true }) { Text(if (integer) draft.roundToInt().toString() else "${draft.decimalLabel()} $suffix") }
         }
-        Slider(value = draft.coerceIn(min, max), onValueChange = { draft = it },
+        if (max > min) Slider(value = draft.coerceIn(min, max), onValueChange = { draft = it },
             valueRange = min..max, steps = (((max - min) / interval).roundToInt() - 1).coerceAtLeast(0),
-            onValueChangeFinished = { onCommit((draft / interval).roundToInt() * interval) })
+            onValueChangeFinished = { onCommit((min + ((draft - min) / interval).roundToInt() * interval).coerceIn(min, max)) })
     }
     if (showEntry) {
-        var entered by remember { mutableStateOf(draft.decimalLabel()) }
+        var entered by remember(suffix, value) { mutableStateOf(if (integer) draft.roundToInt().toString() else draft.decimalLabel()) }
         val parsed = entered.replace(',', '.').toFloatOrNull()
         val valid = parsed != null && parsed.isFinite() && parsed in manualMin..manualMax
         AlertDialog(onDismissRequest = { showEntry = false }, title = { Text(title) },
-            text = { OutlinedTextField(value = entered, onValueChange = { entered = it },
+            text = { Column { manualEntryContent?.invoke(); OutlinedTextField(value = entered, onValueChange = { entered = it },
                 label = { Text("${manualMin.decimalLabel()}–${manualMax.decimalLabel()} $suffix") },
-                singleLine = true, isError = !valid) },
+                singleLine = true, isError = !valid) } },
             confirmButton = { TextButton(enabled = valid, onClick = {
                 val exact = if (integer) parsed!!.roundToInt().toFloat() else (parsed!! * 10f).roundToInt() / 10f
                 draft = exact; onCommit(exact); showEntry = false
@@ -66,37 +66,41 @@ fun ExactValueSlider(title: String, value: Float, min: Float, max: Float, interv
     }
 }
 
-@Composable
-fun GalleryAppearanceDetail(albums: Boolean, spacing: Boolean) {
-    var appearance by rememberPreference(if (albums) SettingsKeys.albumAppearance else SettingsKeys.thumbnailAppearance)
-    val title = (if (albums) "Album" else "Thumbnail") + if (spacing) " spacing" else " corner roundness"
-    val options = if (spacing) TileSpacing.entries.map {
+/** One definition for full-page and contextual appearance controls. */
+fun tileAppearanceOptions(appearance: GalleryTileAppearance, spacing: Boolean): List<PreferenceOption<String>> =
+    if (spacing) TileSpacing.entries.map {
         PreferenceOption(it.name, it.name.lowercase().replaceFirstChar { c -> c.uppercase() }, appearance.spacing == it)
     } else TileRoundness.entries.map {
         PreferenceOption(it.name, it.name.lowercase().replaceFirstChar { c -> c.uppercase() }, appearance.roundness == it)
     }
-    ChooserPreferenceDetailScreen(title = title,
-        description = if (spacing) "Adjust the space between neighbouring covers in the grid." else "Adjust the radius of thumbnail corners.",
-        options = options,
-        onOptionSelected = { option ->
-            appearance = if (spacing) appearance.copy(spacing = TileSpacing.valueOf(option))
-                else appearance.copy(roundness = TileRoundness.valueOf(option))
-        },
-        optionPreview = { option ->
-            val preview = if (spacing) appearance.copy(spacing = TileSpacing.valueOf(option))
-                else appearance.copy(roundness = TileRoundness.valueOf(option))
-            GalleryTilePreview(preview, albums)
-        },
-        customContent = {
-            if (spacing && appearance.spacing == TileSpacing.CUSTOM)
-                ExactValueSlider(title, appearance.customSpacingDp, 0f, 16f, 0.5f, 32f, "dp") { appearance = appearance.copy(customSpacingDp = it) }
-            else if (!spacing && appearance.roundness == TileRoundness.CUSTOM)
-                ExactValueSlider(title, appearance.customCornerDp, 0f, 32f, 0.5f, 64f, "dp") { appearance = appearance.copy(customCornerDp = it) }
-        })
+
+fun GalleryTileAppearance.withOption(spacing: Boolean, option: String) =
+    if (spacing) copy(spacing = TileSpacing.valueOf(option)) else copy(roundness = TileRoundness.valueOf(option))
+
+@Composable
+fun TileCustomValue(appearance: GalleryTileAppearance, albums: Boolean, spacing: Boolean, onChange: (GalleryTileAppearance) -> Unit) {
+    val prefix = if (albums) "Album" else "Thumbnail"
+    if (spacing && appearance.spacing == TileSpacing.CUSTOM)
+        ExactValueSlider("$prefix spacing", appearance.customSpacingDp, 0f, 16f, 0.5f, 32f, "dp") { onChange(appearance.copy(customSpacingDp = it)) }
+    else if (!spacing && appearance.roundness == TileRoundness.CUSTOM)
+        ExactValueSlider("$prefix corner roundness", appearance.customCornerDp, 0f, 32f, 0.5f, 64f, "dp") { onChange(appearance.copy(customCornerDp = it)) }
 }
 
 @Composable
-private fun GalleryTilePreview(appearance: GalleryTileAppearance, albums: Boolean) {
+fun GalleryAppearanceDetail(albums: Boolean, spacing: Boolean) {
+    var appearance by rememberPreference(if (albums) SettingsKeys.albumAppearance else SettingsKeys.thumbnailAppearance)
+    val title = (if (albums) "Album" else "Thumbnail") + if (spacing) " spacing" else " corner roundness"
+    val options = tileAppearanceOptions(appearance, spacing)
+    ChooserPreferenceDetailScreen(title = title,
+        description = if (spacing) "Adjust the space between neighbouring covers in the grid." else "Adjust the radius of thumbnail corners.",
+        options = options,
+        onOptionSelected = { appearance = appearance.withOption(spacing, it) },
+        optionPreview = { option -> GalleryTilePreview(appearance.withOption(spacing, option), albums) },
+        customContent = { TileCustomValue(appearance, albums, spacing) { appearance = it } })
+}
+
+@Composable
+fun GalleryTilePreview(appearance: GalleryTileAppearance, albums: Boolean) {
     val gap = (appearance.spacingDp(albums) * 0.5f).coerceAtMost(16f).dp
     val radius = (appearance.cornerDp(albums) * 0.5f).dp
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {

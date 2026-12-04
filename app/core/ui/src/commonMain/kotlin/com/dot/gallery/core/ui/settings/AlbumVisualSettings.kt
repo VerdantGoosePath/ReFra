@@ -25,7 +25,8 @@ private val visualNames = setOf(
     SettingsKeys.showMediaLabels.name, SettingsKeys.mediaLabelsOnThumbnail.name,
     SettingsKeys.mediaLabelFontSize.name, SettingsKeys.labelEllipsisPosition.name,
     SettingsKeys.mergedSubfoldersStyle.name, SettingsKeys.albumLabelsOnCover.name,
-    SettingsKeys.albumLabelShowCount.name,
+    SettingsKeys.albumLabelShowCount.name, SettingsKeys.allowGifAnimation.name,
+    SettingsKeys.gridVideoAutoplay.name,
 )
 
 class AlbumVisualSettingsStore(

@@ -1,6 +1,22 @@
 package com.dot.gallery.core.presentation.components
 
 import android.graphics.Matrix
+import android.media.MediaMetadataRetriever
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import com.dot.gallery.core.ui.settings.rememberPreference
+import com.dot.gallery.domain.settings.SettingsKeys
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 import android.net.Uri
 import android.view.TextureView
 import androidx.annotation.OptIn
@@ -39,6 +55,10 @@ actual fun GridVideoPreview(media: Media, config: GridVideoAutoplay, fit: Boolea
     }
     if (!foreground) return
     val uri = remember(media) { Uri.parse(media.getUri().toString()) }
+    if (config.mode == GridVideoMode.FRAMES) {
+        GridVideoFramePreview(uri, config, fit, modifier)
+        return
+    }
     val player = remember(uri) { ExoPlayer.Builder(context).build().apply { volume = 0f } }
     var ready by remember(player) { mutableStateOf(false) }
     var rendered by remember(player) { mutableStateOf(false) }
@@ -107,4 +127,61 @@ actual fun GridVideoPreview(media: Media, config: GridVideoAutoplay, fit: Boolea
             if (view.width == 0) view.post { transform() }
         },
     )
+}
+
+
+/** Decode only display-sized frames. One retriever per active cell, not per frame. */
+@Composable
+private fun GridVideoFramePreview(uri: Uri, config: GridVideoAutoplay, fit: Boolean, modifier: Modifier) {
+    val context = LocalContext.current
+    val allowBlur by rememberPreference(SettingsKeys.allowBlur)
+    BoxWithConstraints(modifier) {
+        val width = with(LocalDensity.current) { maxWidth.roundToPx() }.coerceIn(1, 1024)
+        val height = with(LocalDensity.current) { maxHeight.roundToPx() }.coerceIn(1, 1024)
+        var image by remember(uri, width, height) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+        var transitionStart by remember(uri) { mutableIntStateOf(0) }
+        val blur = remember { Animatable(0f) }
+        LaunchedEffect(transitionStart, allowBlur, config) {
+            if (transitionStart > 0 && allowBlur && config.frameTransition) {
+                blur.snapTo(4f)
+                blur.animateTo(0f, tween(config.transitionMillis().coerceAtLeast(1)))
+            } else blur.snapTo(0f)
+        }
+        LaunchedEffect(uri, config, width, height) {
+            val retriever = MediaMetadataRetriever()
+            try {
+                val duration = withContext(Dispatchers.IO) {
+                    retriever.setDataSource(context, uri)
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                }
+                if (duration <= 0) return@LaunchedEffect
+                val plan = config.plan(duration)
+                var position = plan.start
+                while (isActive) {
+                    val frame = withContext(Dispatchers.IO) {
+                        retriever.getScaledFrameAtTime(position * 1000L, MediaMetadataRetriever.OPTION_CLOSEST, width, height)
+                    }
+                    if (frame != null) {
+                        image = frame.asImageBitmap()
+                        transitionStart++
+                    }
+                    delay((config.frameHold.coerceIn(0.5f, 10f) * 1000).toLong())
+                    position = plan.next(position)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Keep the thumbnail when this file's codec cannot supply a preview.
+            } finally {
+                withContext(NonCancellable + Dispatchers.IO) { runCatching { retriever.release() } }
+            }
+        }
+        val content: @Composable (androidx.compose.ui.graphics.ImageBitmap?) -> Unit = { bitmap ->
+            if (bitmap != null) Image(bitmap, contentDescription = null,
+                modifier = Modifier.fillMaxSize().then(if (allowBlur && blur.value > 0f) Modifier.blur(blur.value.dp) else Modifier),
+                contentScale = if (fit) ContentScale.Fit else ContentScale.Crop)
+        }
+        if (config.frameTransition) Crossfade(image, animationSpec = tween(config.transitionMillis()), label = "grid video frame", content = content)
+        else content(image)
+    }
 }

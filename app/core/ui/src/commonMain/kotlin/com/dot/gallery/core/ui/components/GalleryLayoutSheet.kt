@@ -57,24 +57,17 @@ private fun TileControls(albums: Boolean) {
     val key = if (albums) SettingsKeys.albumAppearance else SettingsKeys.thumbnailAppearance
     var appearance by rememberPreference(key)
     val prefix = if (albums) "Album" else "Thumbnail"
-    SheetSectionLabel("$prefix spacing")
-    TileSpacing.entries.forEachIndexed { i, option ->
-        SheetOptionRow(title = option.name.lowercase().replaceFirstChar { it.uppercase() },
-            position = sheetRowPosition(i, TileSpacing.entries.size),
-            trailing = SheetRowTrailing.Radio(appearance.spacing == option),
-            onClick = { appearance = appearance.copy(spacing = option) })
+    listOf(true, false).forEach { spacing ->
+        SheetSectionLabel(if (spacing) "$prefix spacing" else "$prefix corner roundness")
+        val options = tileAppearanceOptions(appearance, spacing)
+        options.forEachIndexed { i, option ->
+            SheetOptionRow(title = option.label, position = sheetRowPosition(i, options.size),
+                trailing = SheetRowTrailing.Radio(option.isSelected),
+                leading = { GalleryTilePreview(appearance.withOption(spacing, option.value), albums) },
+                onClick = { appearance = appearance.withOption(spacing, option.value) })
+        }
+        TileCustomValue(appearance, albums, spacing) { appearance = it }
     }
-    if (appearance.spacing == TileSpacing.CUSTOM) ExactValueSlider("$prefix spacing",
-        appearance.customSpacingDp, 0f, 16f, 0.5f, 32f, "dp") { appearance = appearance.copy(customSpacingDp = it) }
-    SheetSectionLabel("$prefix corner roundness")
-    TileRoundness.entries.forEachIndexed { i, option ->
-        SheetOptionRow(title = option.name.lowercase().replaceFirstChar { it.uppercase() },
-            position = sheetRowPosition(i, TileRoundness.entries.size),
-            trailing = SheetRowTrailing.Radio(appearance.roundness == option),
-            onClick = { appearance = appearance.copy(roundness = option) })
-    }
-    if (appearance.roundness == TileRoundness.CUSTOM) ExactValueSlider("$prefix corner roundness",
-        appearance.customCornerDp, 0f, 32f, 0.5f, 64f, "dp") { appearance = appearance.copy(customCornerDp = it) }
 }
 
 @Composable
@@ -106,8 +99,10 @@ fun GalleryLayoutSheet(state: AppBottomSheetState, media: Boolean = false, album
                 LayoutSwitch("Show album sections", SettingsKeys.albumSectionsEnabled)
                 LayoutSwitch("Show media type albums", SettingsKeys.showMediaTypeAlbums)
             }
-            if (subfolders || library) LayoutChoices("Merged subfolders", SettingsKeys.mergedSubfoldersStyle,
-                listOf("grid" to "Grid", "carousel" to "Carousel"))
+            if (subfolders || library) {
+                LayoutChoices("Merged subfolders", SettingsKeys.mergedSubfoldersStyle, listOf("grid" to "Grid", "carousel" to "Carousel"))
+                LayoutSwitch("Browse subfolders hierarchically", SettingsKeys.hierarchicalSubfolders)
+            }
             TileControls(true)
             SheetSectionLabel("Album labels")
             LayoutSwitch("Labels on album covers", SettingsKeys.albumLabelsOnCover)

@@ -24,7 +24,7 @@ fun GridVideoAutoplayDetail() {
         description = "Play muted previews of local videos without opening the viewer.",
         isChecked = config.enabled,
         onCheckedChange = { config = config.copy(enabled = it) },
-        preview = { GridVideoModePreview(config.mode, it) },
+        preview = { GridVideoModePreview(config.mode, it && config.enabled) },
         customContent = { if (config.enabled) GridVideoAutoplayControls() },
     )
 }
@@ -96,28 +96,30 @@ fun GridVideoAutoplayControls(showMaster: Boolean = false) {
 private fun GridVideoTimeControl(title: String, time: GridVideoTime, defaultSeconds: Boolean,
     min: Float, max: Float, step: Float, secondsLimit: Float = 3600f, onChange: (GridVideoTime) -> Unit) {
     val seconds = time.usesSeconds(defaultSeconds)
-    var units by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End) {
-        TextButton(onClick = { units = true }) { Text(if (seconds) "Seconds ▾" else "Percent ▾") }
-        DropdownMenu(expanded = units, onDismissRequest = { units = false }) {
-            GridVideoUnit.entries.forEach { unit ->
-                DropdownMenuItem(text = { Text(when(unit) {
-                    GridVideoUnit.DEFAULT -> "Use global unit"
-                    GridVideoUnit.PERCENT -> "Percent"
-                    GridVideoUnit.SECONDS -> "Seconds"
-                }) }, onClick = { onChange(time.copy(unit = unit)); units = false })
+    val unitChooser: @Composable () -> Unit = {
+        var units by remember { mutableStateOf(false) }
+        Box {
+            TextButton(onClick = { units = true }) { Text(if (seconds) "Seconds ▾" else "Percent ▾") }
+            DropdownMenu(expanded = units, onDismissRequest = { units = false }) {
+                GridVideoUnit.entries.forEach { unit ->
+                    DropdownMenuItem(text = { Text(when(unit) {
+                        GridVideoUnit.DEFAULT -> "Use global unit"
+                        GridVideoUnit.PERCENT -> "Percent"
+                        GridVideoUnit.SECONDS -> "Seconds"
+                    }) }, onClick = { onChange(time.copy(unit = unit)); units = false })
+                }
             }
         }
     }
     if (seconds) {
-        val upper = minOf(120f, secondsLimit).coerceAtLeast(0.2f)
-        ExactValueSlider(title, time.seconds, 0.1f, upper, 0.1f, secondsLimit.coerceAtLeast(upper), "s") {
+        val upper = minOf(120f, secondsLimit).coerceAtLeast(0.1f)
+        ExactValueSlider(title, time.seconds, 0.1f, upper, 0.1f, secondsLimit.coerceAtLeast(upper), "s", manualEntryContent = unitChooser) {
             onChange(time.copy(seconds = it))
         }
     } else {
-        val upper = max.coerceAtLeast(min + 0.1f)
+        val upper = max.coerceAtLeast(min)
         val manualMax = if (step == 0.1f) upper else 99.9f
-        ExactValueSlider(title, time.percent, min, upper, step, manualMax, "%", manualMin = 0.1f) {
+        ExactValueSlider(title, time.percent, min, upper, step, manualMax, "%", manualMin = 0.1f, manualEntryContent = unitChooser) {
             onChange(time.copy(percent = it))
         }
     }
