@@ -115,8 +115,7 @@ fun GalleryNavigationBarContent(
         if (selectedIndex >= 0) 1f else 0f,
         label = "dockIndicatorAlpha",
     )
-    val indicatorColor = MaterialTheme.colorScheme.surfaceContainerHighest
-    val itemPadding = 12.dp
+    val indicatorColor = MaterialTheme.colorScheme.primaryContainer
     Box(
         modifier = modifier
             .padding(horizontal = Spacing.ScreenHorizontal, vertical = Spacing.Medium),
@@ -137,13 +136,12 @@ fun GalleryNavigationBarContent(
                     .then(surfaceModifier)
                     .drawBehind {
                         if (navigationItems.isEmpty() || indicatorAlpha <= 0f) return@drawBehind
-                        val pad = itemPadding.toPx()
-                        val itemWidth = (size.width - pad * 2) / navigationItems.size
+                        val itemWidth = size.width / navigationItems.size
                         // Stretch along the travel direction while the indicator is still moving.
                         val travel = abs(position - target).coerceAtMost(1f)
-                        val width = GalleryChrome.DockIndicatorWidth.toPx() + 20.dp.toPx() * travel
+                        val width = minOf(itemWidth, GalleryChrome.DockIndicatorWidth.toPx() + 20.dp.toPx() * travel)
                         val height = GalleryChrome.DockIndicatorHeight.toPx()
-                        val centre = pad + (position + 0.5f) * itemWidth
+                        val centre = (position + 0.5f) * itemWidth
                         val x = if (layoutDirection == LayoutDirection.Rtl) size.width - centre else centre
                         drawRoundRect(
                             color = indicatorColor,
@@ -153,8 +151,7 @@ fun GalleryNavigationBarContent(
                             alpha = indicatorAlpha,
                         )
                     }
-                    .selectableGroup()
-                    .padding(horizontal = itemPadding),
+                    .selectableGroup(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 navigationItems.forEach { item ->
@@ -197,7 +194,7 @@ fun RowScope.GalleryNavBarItem(
     onClick: (route: String) -> Unit,
 ) {
     val selectedIconColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
         label = "selectedIconColor"
     )
     Box(

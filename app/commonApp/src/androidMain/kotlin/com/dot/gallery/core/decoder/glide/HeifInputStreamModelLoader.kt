@@ -57,7 +57,7 @@ class HeifInputStreamModelLoader(
         depthCache.get(key)?.let { return it }
         val deep = runCatching {
             HeifUriProbe.needsSoftwareDecode(contentResolver, uri)
-        }.getOrDefault(false)
+        }.getOrElse { return false }
         depthCache.put(key, deep)
         return deep
     }
@@ -72,16 +72,20 @@ class HeifInputStreamModelLoader(
 
         override fun loadData(priority: Priority, callback: DataFetcher.DataCallback<in InputStream>) {
             if (!needsSoftwareDecode(uri)) {
-                callback.onLoadFailed(IOException("Not a >10-bit HEIF/AVIF: $uri"))
+                callback.onDataReady(null)
                 return
             }
-            val s = contentResolver.openInputStream(uri)
-            if (s == null) {
-                callback.onLoadFailed(IOException("Null InputStream for $uri"))
-                return
+            try {
+                val s = contentResolver.openInputStream(uri)
+                if (s == null) {
+                    callback.onDataReady(null)
+                    return
+                }
+                stream = s
+                callback.onDataReady(s)
+            } catch (e: Exception) {
+                callback.onLoadFailed(e)
             }
-            stream = s
-            callback.onDataReady(s)
         }
 
         override fun cleanup() { stream?.close() }

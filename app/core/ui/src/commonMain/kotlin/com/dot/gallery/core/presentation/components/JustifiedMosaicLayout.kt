@@ -36,10 +36,23 @@ internal fun actualMosaicTarget(level: Int): Float = when (level.coerceIn(0, 6))
  * Dynamic programming balances the section and its tail with bounded lookahead. A candidate
  * row must keep its narrowest thumbnail large enough even when the row is not full width.
  */
+/** Width floor is relative to the viewport: at most three portrait thumbnails at the
+ * smallest zoom, and progressively fewer at larger zoom stops. */
+private fun mosaicMinimumWidth(level: Int): Float = when (level.coerceIn(0, 6)) {
+    6 -> 0.26f
+    5 -> 0.28f
+    4 -> 0.30f
+    3 -> 0.34f
+    2 -> 0.40f
+    1 -> 0.51f
+    else -> 0.65f
+}
+
 fun justifiedMosaicRowSizes(aspectRatios: List<Float>, columns: Int): List<Int> {
     val n = aspectRatios.size
     val target = actualMosaicTarget(columns).toDouble()
-    val limit = maxOf(1, kotlin.math.ceil(target * 3).toInt())
+    val minFraction = mosaicMinimumWidth(columns).toDouble()
+    val limit = (1.0 / minFraction).toInt().coerceAtLeast(1)
     val cost = DoubleArray(n + 1) { Double.POSITIVE_INFINITY }
     val next = IntArray(n)
     cost[n] = 0.0
@@ -52,7 +65,7 @@ fun justifiedMosaicRowSizes(aspectRatios: List<Float>, columns: Int): List<Int> 
             narrowest = minOf(narrowest, ratio)
             // Never pack tiny cells into a row merely to justify its width.
             val narrowestWidthFraction = narrowest * minOf(1.0 / sum, 2.0 / target)
-            if (end > start && (sum > target * 1.35 || narrowestWidthFraction < 0.15)) break
+            if (end > start && (sum > target * 1.35 || narrowestWidthFraction < minFraction)) break
             val logHeight = ln(target / sum)
             val rowCost = logHeight * logHeight + 0.025 +
                 (if (sum < target * 0.5) 2.0 else 0.0) +
@@ -143,10 +156,10 @@ fun justifiedMosaicGeometry(width: Int, gapPx: Int, aspectRatios: List<Float>, c
     // Narrow tails use a bounded height and stay aligned to the start.
     val idealHeight = available / sum
     val heightLimit = width * (2f / actualMosaicTarget(columns))
-    val height = minOf(idealHeight, heightLimit).roundToInt().coerceAtLeast(if (n == 1) (width * 0.18f).roundToInt().coerceAtLeast(1) else 1)
+    val height = minOf(idealHeight, heightLimit).roundToInt().coerceAtLeast(if (n == 1) (width * 0.20f).roundToInt().coerceAtLeast(1) else 1)
     val usableWidth = if (idealHeight <= heightLimit) available
         else (heightLimit * sum).roundToInt().coerceIn(
-            if (n == 1) (width * 0.18f).roundToInt().coerceIn(1, available) else minOf(n, available), available
+            if (n == 1) (width * mosaicMinimumWidth(columns)).roundToInt().coerceIn(1, available) else minOf(n, available), available
         )
     // Cumulative rounding distributes pixels exactly; enforce nonzero widths on real screens.
     val minWidth = if (usableWidth >= n) 1 else 0

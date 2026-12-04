@@ -38,10 +38,10 @@ class JustifiedMosaicLayoutTest {
     @Test fun narrowOrphanIsStartAlignedWithoutExcessiveHeight() {
         val geometry = justifiedMosaicGeometry(1000, 3, listOf(0.2f), 4)
         assertEquals(606, geometry.height)
-        assertEquals(180, geometry.widths.single())
+        assertEquals(300, geometry.widths.single())
         assertEquals(0, geometry.start)
         assertEquals(0, geometry.cellAt(100f))
-        assertEquals(null, geometry.cellAt(180f))
+        assertEquals(null, geometry.cellAt(300f))
     }
 
     @Test fun additionalZoomLevelsIncreaseSinglePortraitSize() {
@@ -56,11 +56,26 @@ class JustifiedMosaicLayoutTest {
             var start = 0
             for (size in justifiedMosaicRowSizes(ratios, columns)) {
                 val geometry = justifiedMosaicGeometry(1000, 3, ratios.subList(start, start + size), columns)
-                assertTrue(geometry.widths.all { it >= 145 })
+                assertTrue(geometry.widths.all { it >= 260 })
                 assertTrue(geometry.height >= 180)
                 start += size
             }
             assertEquals(ratios.size, start)
+        }
+    }
+
+    @Test fun portraitScreenshotRowsNeverPackFourOrMoreAtAnyZoom() {
+        for (ratio in listOf(0.40f, 0.44f, 0.56f, 0.75f)) {
+            val ratios = List(51) { ratio }
+            for (zoom in 0..6) {
+                val rows = justifiedMosaicRowSizes(ratios, zoom)
+                assertEquals(ratios.size, rows.sum())
+                assertTrue(rows.all { it <= 3 })
+                for (count in rows) {
+                    val geometry = justifiedMosaicGeometry(1000, 1, List(count) { ratio }, zoom)
+                    assertTrue(geometry.widths.all { it >= 258 })
+                }
+            }
         }
     }
 

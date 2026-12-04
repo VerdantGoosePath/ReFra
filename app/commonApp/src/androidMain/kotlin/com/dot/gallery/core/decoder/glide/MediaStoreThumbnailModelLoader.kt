@@ -12,6 +12,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.CancellationSignal
 import android.os.OperationCanceledException
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.LruCache
 import android.util.Size
@@ -51,7 +52,8 @@ class MediaStoreThumbnailModelLoader(
     private val contentResolver: ContentResolver
 ) : ModelLoader<Uri, Bitmap> {
 
-    private val bypassCache = LruCache<String, Boolean>(512)
+    private val bypassCache = LruCache<String, Boolean>(2048)
+    private val failedUntil = LruCache<String, Long>(2048)
 
     override fun handles(model: Uri): Boolean {
         return model.scheme == ContentResolver.SCHEME_CONTENT &&
@@ -67,6 +69,7 @@ class MediaStoreThumbnailModelLoader(
         // Decline unbounded/original-size requests and anything larger than a grid cell so the
         // full-resolution pipeline is never replaced by a capped platform thumbnail.
         if (!coversSize(width, height)) return null
+        if ((failedUntil.get(model.toString()) ?: 0L) > SystemClock.elapsedRealtime()) return null
         val allowUpscale = options.get(ThumbnailOptions.ALLOW_UPSCALE) == true
         val fit = options.get(ThumbnailOptions.FIT) == true
         // Key by uri + exact size so distinct tiers cache independently and stay stable. v3: the
@@ -82,6 +85,7 @@ class MediaStoreThumbnailModelLoader(
                 allowUpscale = allowUpscale,
                 fit = fit,
                 shouldBypass = { shouldBypassPlatformThumbnail(model) },
+                onUnsupported = { failedUntil.put(model.toString(), SystemClock.elapsedRealtime() + 120_000L) },
             )
         )
     }
@@ -124,6 +128,7 @@ class MediaStoreThumbnailModelLoader(
         private val allowUpscale: Boolean,
         private val fit: Boolean,
         private val shouldBypass: () -> Boolean,
+        private val onUnsupported: () -> Unit,
     ) : DataFetcher<Bitmap> {
 
         private val cancellationSignal = CancellationSignal()
@@ -135,9 +140,7 @@ class MediaStoreThumbnailModelLoader(
                 return
             }
             if (shouldBypass()) {
-                callback.onLoadFailed(
-                    IOException("Embedded front-camera thumbnail may not match the full image")
-                )
+                callback.onDataReady(null)
                 return
             }
             try {
@@ -167,6 +170,18 @@ class MediaStoreThumbnailModelLoader(
                 // cannot generate a thumbnail (unsupported format). Both fall through to the next
                 // registered Glide loader.
                 if (!cancelled && generateSequence<Throwable>(e) { it.cause }.none { it is OperationCanceledException }) {
+                    // Expected provider decode failures are expensive if retried for every
+                    // motion/refinement request. Cache only unsupported decoder failures briefly;
+                    // missing permissions, deleted media, or transient I/O are not suppressed.
+                    val unsupported = generateSequence<Throwable>(e) { it.cause }.any {
+                        it.message?.contains("Failed to create image decoder", ignoreCase = true) == true
+                    }
+                    if (unsupported) {
+                        onUnsupported()
+                        printWarn("decode.thumb", "platform decoder unavailable; using fallback")
+                        callback.onDataReady(null)
+                        return
+                    }
                     printError("decode.thumb", "mediastore thumbnail load failed", e)
                 }
                 callback.onLoadFailed(e)

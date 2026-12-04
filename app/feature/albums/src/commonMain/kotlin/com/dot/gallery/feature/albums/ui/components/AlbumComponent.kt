@@ -225,6 +225,7 @@ fun AlbumComponent(
                         .clip(RoundedCornerShape(bottomStart = coverRadius, bottomEnd = coverRadius)),
                 )
             }
+            if (album.isPinned) PinnedAlbumBadge(Modifier.align(Alignment.TopStart))
             if (album.isOnSdcard) {
                 Icon(
                     modifier = Modifier

@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.dot.gallery.domain.model.AlbumSectionType
 import com.dot.gallery.domain.model.AlbumSectionWithAlbums
@@ -46,12 +47,6 @@ fun AlbumSectionHeader(
     onToggleExpanded: (Boolean) -> Unit
 ) {
     val section = sectionWithAlbums.section
-    val isExpanded = section.isExpanded
-    val rotationAngle by animateFloatAsState(
-        targetValue = if (isExpanded) 0f else -90f,
-        label = "sectionExpandRotation"
-    )
-
     val sectionIcon = when (section.sectionType) {
         AlbumSectionType.COMMON -> Icons.Outlined.CameraAlt
         AlbumSectionType.APPS -> Icons.Outlined.Apps
@@ -59,6 +54,29 @@ fun AlbumSectionHeader(
         AlbumSectionType.UNCATEGORIZED -> Icons.Outlined.Inventory2
     }
 
+    AlbumSectionHeader(
+        modifier = modifier,
+        label = section.label,
+        count = sectionWithAlbums.albums.size,
+        sectionIcon = sectionIcon,
+        isExpanded = section.isExpanded,
+        onToggleExpanded = onToggleExpanded,
+    )
+}
+
+@Composable
+fun AlbumSectionHeader(
+    modifier: Modifier = Modifier,
+    label: String,
+    count: Int,
+    sectionIcon: ImageVector,
+    isExpanded: Boolean,
+    onToggleExpanded: (Boolean) -> Unit,
+) {
+    val rotationAngle by animateFloatAsState(
+        targetValue = if (isExpanded) 0f else -90f,
+        label = "sectionExpandRotation"
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -83,7 +101,7 @@ fun AlbumSectionHeader(
         )
         Spacer(Modifier.width(6.dp))
         Text(
-            text = section.label,
+            text = label,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -99,7 +117,7 @@ fun AlbumSectionHeader(
                 .padding(horizontal = 8.dp, vertical = 2.dp)
         ) {
             Text(
-                text = sectionWithAlbums.albums.size.toString(),
+                text = count.toString(),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
             )

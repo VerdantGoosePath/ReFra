@@ -39,6 +39,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -149,6 +150,7 @@ import com.dot.gallery.feature.albums.generated.resources.album_filter_cloud
 import com.dot.gallery.feature.albums.generated.resources.album_filter_collections
 import com.dot.gallery.feature.albums.generated.resources.album_filter_device
 import com.dot.gallery.feature.albums.generated.resources.albums_heading
+import com.dot.gallery.feature.albums.generated.resources.album_section_pinned
 import com.dot.gallery.feature.albums.generated.resources.albums_others_section
 import com.dot.gallery.feature.albums.generated.resources.new_collection
 import com.dot.gallery.feature.albums.generated.resources.images_videos
@@ -276,6 +278,8 @@ fun AlbumsContent(
     }
 
     val showPinnedAlbums by rememberPreference(SettingsKeys.showPinnedAlbums)
+    val pinnedStyle by rememberPreference(SettingsKeys.pinnedAlbumsStyle)
+    var pinnedExpanded by rememberSaveable { mutableStateOf(true) }
     val visiblePinned = if (showPinnedAlbums) albumsState.value.albumsPinned else emptyList()
 
     val availableFilters = remember(albumsState.value, cloudProviderGroups, mediaTypeAlbums) {
@@ -502,7 +506,32 @@ fun AlbumsContent(
                                     onClearCustomOrder = { customOrder = emptyList() },
                                 )
                             }
-                            if (visiblePinned.isNotEmpty()) item(
+                            if (visiblePinned.isNotEmpty() && pinnedStyle == "grid") {
+                                item(span = { GridItemSpan(maxLineSpan) }, key = KEY_PINNED_ALBUMS) {
+                                    AlbumSectionHeader(
+                                        label = stringResource(Res.string.album_section_pinned),
+                                        count = visiblePinned.size,
+                                        sectionIcon = Icons.Outlined.PushPin,
+                                        isExpanded = pinnedExpanded,
+                                        onToggleExpanded = { pinnedExpanded = it },
+                                    )
+                                }
+                                if (pinnedExpanded) items(visiblePinned, key = { "pinned_${it.id}" }) { album ->
+                                    AlbumComponent(
+                                        modifier = Modifier.animateItem(),
+                                        album = album,
+                                        onItemClick = onAlbumClick,
+                                        onTogglePinClick = onAlbumLongClick,
+                                        onToggleMergeSubfolders = onToggleMergeSubfolders,
+                                        onToggleMergedSubfolderDisplayMode = onToggleMergedSubfolderDisplayMode,
+                                        isMergedSubfolder = album.id in mergedSubfolderIds,
+                                        isSubGallery = album.id in subGalleryIds,
+                                        supportsTrash = supportsTrash,
+                                        thumbnailActions = thumbnailActions,
+                                        providerIcon = providerIcon,
+                                    )
+                                }
+                            } else if (visiblePinned.isNotEmpty()) item(
                                 span = { GridItemSpan(maxLineSpan) },
                                 key = KEY_PINNED_ALBUMS
                             ) {
@@ -877,7 +906,8 @@ fun AlbumsContent(
                                     mergedSubfolderIds = mergedSubfolderIds,
                                     subGalleryIds = subGalleryIds,
                                     onToggleMergeSubfolders = onToggleMergeSubfolders,
-                                    onToggleMergedSubfolderDisplayMode = onToggleMergedSubfolderDisplayMode
+                                    onToggleMergedSubfolderDisplayMode = onToggleMergedSubfolderDisplayMode,
+                                    gridColumns = pinchState.columnCounts[pinchState.currentCellsIndex],
                                 )
                             }
                         }

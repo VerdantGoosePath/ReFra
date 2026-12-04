@@ -46,6 +46,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,6 +82,22 @@ private val PinnedCardShape = RoundedCornerShape(28.dp)
 private val PinnedLabelScrim = Brush.verticalGradient(listOf(Color.Transparent, BlackScrim))
 
 @Composable
+internal fun PinnedAlbumBadge(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.padding(10.dp).size(28.dp)
+            .clip(CircleShape).background(BlackScrim),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.PushPin,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(16.dp),
+        )
+    }
+}
+
+@Composable
 private fun PinnedAlbumCard(
     album: Album,
     onClick: () -> Unit,
@@ -106,22 +123,7 @@ private fun PinnedAlbumCard(
                 signature = album
             )
         }
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(10.dp)
-                .size(28.dp)
-                .clip(CircleShape)
-                .background(BlackScrim),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.PushPin,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(16.dp),
-            )
-        }
+        PinnedAlbumBadge(Modifier.align(Alignment.TopStart))
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -167,14 +169,24 @@ fun CarouselPinnedAlbums(
     onToggleMergeSubfolders: ((Album) -> Unit)? = null,
     onToggleMergedSubfolderDisplayMode: ((Album) -> Unit)? = null,
     bleed: Dp = 0.dp,
+    gridColumns: Int? = null,
 ) {
     val pinnedStyle by rememberPreference(SettingsKeys.pinnedAlbumsStyle)
     if (pinnedStyle == "grid") {
-        AlbumSectionGrid(
-            albums = albumList,
-            title = stringResource(Res.string.album_section_pinned),
-            modifier = modifier,
-        ) { album, cardModifier ->
+        var expanded by rememberSaveable { mutableStateOf(true) }
+        Column(modifier.fillMaxWidth()) {
+            AlbumSectionHeader(
+                label = stringResource(Res.string.album_section_pinned),
+                count = albumList.size,
+                sectionIcon = Icons.Outlined.PushPin,
+                isExpanded = expanded,
+                onToggleExpanded = { expanded = it },
+            )
+            if (expanded) AlbumSectionGrid(
+                albums = albumList,
+                title = null,
+                explicitColumns = gridColumns,
+            ) { album, cardModifier ->
             AlbumComponent(
                 modifier = cardModifier,
                 album = album,
@@ -185,6 +197,7 @@ fun CarouselPinnedAlbums(
                 isMergedSubfolder = album.id in mergedSubfolderIds,
                 isSubGallery = album.id in subGalleryIds,
             )
+            }
         }
         return
     }
@@ -349,21 +362,22 @@ fun CarouselPinnedAlbums(
 @Composable
 fun AlbumSectionGrid(
     albums: List<Album>,
-    title: String,
+    title: String?,
     modifier: Modifier = Modifier,
+    explicitColumns: Int? = null,
     card: @Composable (Album, Modifier) -> Unit,
 ) {
     Column(modifier = modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Text(
+        if (title != null) Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-            val columns = (maxWidth / 140.dp).toInt().coerceIn(2, 6)
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val columns = explicitColumns?.coerceIn(1, 7) ?: (maxWidth / 140.dp).toInt().coerceIn(2, 6)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 albums.chunked(columns).forEach { row ->
-                    Row(Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { album ->
                             key(album.id) { card(album, Modifier.weight(1f)) }
                         }
@@ -376,8 +390,8 @@ fun AlbumSectionGrid(
 }
 
 @Composable
-fun MergedSubfoldersGrid(albums: List<Album>, onAlbumClick: (Album) -> Unit) {
-    AlbumSectionGrid(albums = albums, title = stringResource(Res.string.album_section_subfolders)) { album, modifier ->
+fun MergedSubfoldersGrid(albums: List<Album>, onAlbumClick: (Album) -> Unit, modifier: Modifier = Modifier, columns: Int? = null) {
+    AlbumSectionGrid(albums = albums, title = stringResource(Res.string.album_section_subfolders), modifier = modifier, explicitColumns = columns) { album, modifier ->
         AlbumComponent(
             modifier = modifier,
             album = album.copy(label = album.relativePath.trim('/').substringAfterLast('/').ifBlank { album.label }),
