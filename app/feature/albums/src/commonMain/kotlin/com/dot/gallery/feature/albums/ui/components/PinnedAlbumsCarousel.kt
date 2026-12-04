@@ -51,7 +51,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -173,6 +172,8 @@ fun CarouselPinnedAlbums(
     gridColumns: Int? = null,
 ) {
     val pinnedStyle by rememberPreference(SettingsKeys.pinnedAlbumsStyle)
+    val appearance by rememberPreference(SettingsKeys.albumAppearance)
+    val gap = appearance.spacingDp(true).dp
     if (pinnedStyle == "grid") {
         var expanded by rememberSaveable { mutableStateOf(true) }
         Column(modifier.fillMaxWidth()) {

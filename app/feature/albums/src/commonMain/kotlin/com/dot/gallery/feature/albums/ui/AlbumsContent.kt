@@ -74,7 +74,8 @@ import com.dot.gallery.core.presentation.components.SheetSectionLabel
 import com.dot.gallery.core.presentation.components.SheetOptionRow
 import com.dot.gallery.core.presentation.components.SheetRowTrailing
 import com.dot.gallery.core.presentation.components.sheetRowPosition
-import com.dot.gallery.domain.util.OrderTypeimport androidx.compose.runtime.saveable.rememberSaveable
+import com.dot.gallery.domain.util.OrderType
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
