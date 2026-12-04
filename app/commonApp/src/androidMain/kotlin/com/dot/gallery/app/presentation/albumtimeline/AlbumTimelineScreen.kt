@@ -135,6 +135,10 @@ import com.dot.gallery.domain.model.Album
 import com.dot.gallery.domain.model.AlbumMergeResolver
 import com.dot.gallery.domain.settings.SettingsKeys
 import com.dot.gallery.core.ui.settings.rememberPreference
+import com.dot.gallery.core.ui.settings.ProvideAlbumVisualSettings
+import com.dot.gallery.core.ui.components.GalleryLayoutSheet
+import com.dot.gallery.core.ui.components.GalleryLayoutAction
+import com.dot.gallery.core.ui.components.GalleryLayoutPill
 import com.dot.gallery.feature.albums.ui.components.MergedSubfoldersGrid
 import com.dot.gallery.feature.albums.ui.components.AlbumComponent
 import com.dot.gallery.feature.albums.generated.resources.Res as AlbumsRes
@@ -229,6 +233,7 @@ fun AlbumTimelineScreen(
             ?: albumsState.albums.find { it.id == albumId }
             ?: albumsState.albumsWithBlacklisted.find { it.id == albumId }
     }
+    ProvideAlbumVisualSettings(AlbumControlScope.of(albumId, currentAlbum)) {
     val isSubGallery = (hierarchicalSubfolders && currentAlbum?.mergesSubfolders == true) || mergedSubfolderConfigs.any {
         it.id == albumId &&
             it.displayMode == com.dot.gallery.domain.model.MergedSubfolderAlbum.DISPLAY_MODE_SUB_GALLERY
@@ -304,6 +309,8 @@ fun AlbumTimelineScreen(
         }
     }
     val filterSheetState = rememberAppBottomSheetState()
+    val layoutSheetState = rememberAppBottomSheetState()
+    val openLayout: () -> Unit = { refreshScope.launch { layoutSheetState.show() } }
     val sourceAlbums = remember(constituentAlbums, albumMediaState.value.media) {
         sourceAlbumsFor(constituentAlbums, albumMediaState.value.media).takeIf { it.size > 1 }.orEmpty()
     }
@@ -402,6 +409,7 @@ fun AlbumTimelineScreen(
                         )
                     }
                     MediaPageFilterPill(onClick = openFilters)
+                    GalleryLayoutPill(onClick = openLayout)
                 },
             )
             if (showMergeContent && !foldersOnly) {
@@ -614,6 +622,7 @@ fun AlbumTimelineScreen(
                         active = timelineControlsActive(albumFilter, albumMediaSort),
                         onClick = openFilters,
                     )
+                     GalleryLayoutAction(onClick = openLayout)
                 }
             },
             actions = currentAlbum?.cloudIdentity?.let { identity ->
@@ -656,6 +665,7 @@ fun AlbumTimelineScreen(
                 }
             }
         )
+        GalleryLayoutSheet(layoutSheetState, media = true, albums = true, subfolders = true)
         TimelineFilterSheet(
             sheetState = filterSheetState,
             filter = albumFilter,
@@ -674,6 +684,7 @@ fun AlbumTimelineScreen(
             rememberDescendants = rememberDescendants,
             onRememberDescendantsChange = { saveControls(descendants = it) },
         )
+    }
     }
 }
 

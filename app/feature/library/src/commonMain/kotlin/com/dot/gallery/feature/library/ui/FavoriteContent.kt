@@ -35,6 +35,8 @@ import com.dot.gallery.core.SettingsEntity
 import com.dot.gallery.core.presentation.components.EmptyFavorites
 import com.dot.gallery.core.presentation.components.MediaScreen
 import com.dot.gallery.core.ui.components.SettingsItem
+import com.dot.gallery.core.ui.components.GalleryLayoutSheet
+import com.dot.gallery.core.ui.components.GalleryLayoutAction
 import com.dot.gallery.core.ui.settings.rememberPreference
 import com.dot.gallery.core.ui.util.rememberAppBottomSheetState
 import com.dot.gallery.data.model.MediaMetadataState
@@ -96,6 +98,7 @@ fun FavoriteContent(
     var favoritesSort by rememberPreference(SettingsKeys.favoritesSort)
     var filter by rememberSaveable(stateSaver = TimelineFilterSaver) { mutableStateOf(TimelineFilter()) }
     val filterSheetState = rememberAppBottomSheetState()
+    val layoutSheetState = rememberAppBottomSheetState()
     val scope = rememberCoroutineScope()
     LaunchedEffect(initialFiltersOpen) { if (initialFiltersOpen) filterSheetState.show() }
 
@@ -122,6 +125,7 @@ fun FavoriteContent(
         searchBar = searchBar,
         selectionSheetContent = selectionSheetContent,
         navActionsContent = {
+            GalleryLayoutAction(onClick = { scope.launch { layoutSheetState.show() } })
             MediaPageFilterAction(
                 active = timelineControlsActive(filter, favoritesSort),
                 onClick = { scope.launch { filterSheetState.show() } },
@@ -147,6 +151,7 @@ fun FavoriteContent(
         showFavoriteIcon = false,
     )
 
+    GalleryLayoutSheet(layoutSheetState, media = true)
     TimelineFilterSheet(
         sheetState = filterSheetState,
         filter = filter,

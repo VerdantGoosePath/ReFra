@@ -47,6 +47,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.dot.gallery.core.presentation.util.selectedMedia
 import com.dot.gallery.core.ui.settings.rememberPreference
+import com.dot.gallery.core.ui.components.GalleryLayoutSheet
+import com.dot.gallery.core.ui.components.GalleryLayoutAction
 import com.dot.gallery.core.ui.util.rememberAppBottomSheetState
 import com.dot.gallery.core.ui.util.rememberedDerivedState
 import com.dot.gallery.data.model.MediaMetadataState
@@ -119,6 +121,7 @@ fun TimelineContent(
     }
     var timelineSort by rememberPreference(SettingsKeys.timelineSort)
     val filterSheetState = rememberAppBottomSheetState()
+    val layoutSheetState = rememberAppBottomSheetState()
 
     val availableAlbums by rememberedDerivedState(albums) {
         albums.filterableOnTimeline().sortedBy { it.label }
@@ -166,6 +169,8 @@ fun TimelineContent(
                     topBar(
                         if (showFilterButton) {
                             {
+                                androidx.compose.foundation.layout.Row {
+                                GalleryLayoutAction(onClick = { refreshScope.launch { layoutSheetState.show() } })
                                 Box {
                                     IconButton(
                                         onClick = {
@@ -188,8 +193,9 @@ fun TimelineContent(
                                         )
                                     }
                                 }
+                                }
                             }
-                        } else null,
+                        } else { { GalleryLayoutAction(onClick = { refreshScope.launch { layoutSheetState.show() } }) } },
                     )
                 }
             ) { scaffoldPadding ->
@@ -242,6 +248,7 @@ fun TimelineContent(
         selectionOverlay(filteredMediaState.value, selectedMediaList)
     }
 
+    GalleryLayoutSheet(layoutSheetState, media = true)
     TimelineFilterSheet(
         sheetState = filterSheetState,
         filter = timelineFilter,

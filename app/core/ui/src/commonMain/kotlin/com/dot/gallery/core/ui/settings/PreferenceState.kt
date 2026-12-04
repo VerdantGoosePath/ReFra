@@ -52,7 +52,7 @@ fun <T> rememberPreference(key: PrefKey<T>): MutableState<T> {
     LaunchedEffect(storedState.value) { unsavedState.value = null }
     val current = { unsavedState.value.let { if (it != null) it.value else storedState.value } }
     val state = current()
-    return remember(state) {
+    return remember(key, store, state) {
         object : MutableState<T> {
             override var value: T
                 get() = current()
