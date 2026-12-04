@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -50,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -57,6 +59,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import kotlin.math.roundToInt
 import androidx.compose.ui.util.fastFilter
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dot.gallery.core.KeepAtTopOnPrepend
@@ -305,6 +309,7 @@ fun <T : Media> MosaicMediaGrid(
     val labelsOnThumbnail by rememberPreference(SettingsKeys.mediaLabelsOnThumbnail)
     val labelFontSize by rememberPreference(SettingsKeys.mediaLabelFontSize)
     val labelOverflow = rememberGalleryLabelOverflow()
+    val reservedLabelHeight = if (mediaLabels && !labelsOnThumbnail) mediaLabelHeight(labelFontSize) else 0.dp
     val actualAspectRatio by rememberPreference(SettingsKeys.mosaicActualAspectRatio)
     val plan = displayPlan ?: rememberMosaicDisplayPlan(mappedData, allowHeaders, columns, metadataState)
     val displayItems = plan.value
@@ -567,7 +572,8 @@ fun <T : Media> MosaicMediaGrid(
                                         media = mi.media,
                                         animatedVisibilityScope = animatedContentScope
                                     )
-                                    .then(if (animateItems) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = if (scrolling) null else spring()) else Modifier),
+                                    .then(if (animateItems) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = if (scrolling) null else spring()) else Modifier)
+                                    .fixedMosaicBlockHeight(item.dynamicSpan, if (item.tileSize == BigTileSize.TILE_2x1) 1 else 2, thumbnailGap, reservedLabelHeight),
                                 media = mi.media,
                                 stackCount = mi.stackCount,
                                 isCloudGroup = mi.isCloudGroup,
@@ -589,7 +595,7 @@ fun <T : Media> MosaicMediaGrid(
                     }
                     is MosaicDisplayItem.QuadTileItem -> {
                         val items = item.mediaItems
-                        Box(modifier = Modifier.aspectRatio(1f)) {
+                        Box(modifier = Modifier.fixedMosaicBlockHeight(2, 2, thumbnailGap, reservedLabelHeight)) {
                             Column(modifier = Modifier.fillMaxSize()) {
                                 Row(modifier = Modifier.weight(1f)) {
                                     for (i in 0..1) {
@@ -600,7 +606,7 @@ fun <T : Media> MosaicMediaGrid(
                                                 MediaImage(
                                                     modifier = Modifier
                                                         .weight(1f)
-                                                        .aspectRatio(1f)
+                                                        .fillMaxHeight()
                                                         .mediaSharedElement(
                                                             allowAnimation = canAnimate,
                                                             media = mi.media,
@@ -636,7 +642,7 @@ fun <T : Media> MosaicMediaGrid(
                                                 MediaImage(
                                                     modifier = Modifier
                                                         .weight(1f)
-                                                        .aspectRatio(1f)
+                                                        .fillMaxHeight()
                                                         .mediaSharedElement(
                                                             allowAnimation = canAnimate,
                                                             media = mi.media,
@@ -717,7 +723,7 @@ fun <T : Media> MosaicMediaGrid(
                                     }
                                 }
                             }
-                        } else Box(modifier = Modifier.aspectRatio(0.5f)) {
+                        } else Box(modifier = Modifier.fixedMosaicBlockHeight(1, 2, thumbnailGap, reservedLabelHeight)) {
                             Column(modifier = Modifier.fillMaxSize()) {
                                 for (i in 0..1) {
                                     if (i > 0) Spacer(Modifier.height(thumbnailGap))
@@ -727,7 +733,7 @@ fun <T : Media> MosaicMediaGrid(
                                             MediaImage(
                                                 modifier = Modifier
                                                     .weight(1f)
-                                                    .aspectRatio(1f)
+                                                    .fillMaxHeight()
                                                     .mediaSharedElement(
                                                         allowAnimation = canAnimate,
                                                         media = mi.media,
@@ -796,5 +802,22 @@ fun <T : Media> MosaicMediaGrid(
         }
         }
         }
+    }
+}
+
+/** The fixed mosaic's companions and large tile share the same grid-unit height.
+ * Each small image row reserves its own label space, including when the neighbour is a large tile.
+ */
+private fun Modifier.fixedMosaicBlockHeight(span: Int, rows: Int, gap: Dp, label: Dp): Modifier = layout { measurable, constraints ->
+    if (!constraints.hasBoundedWidth) {
+        val child = measurable.measure(constraints)
+        layout(child.width, child.height) { child.placeRelative(0, 0) }
+    } else {
+        val gapPx = gap.roundToPx()
+        val unit = (constraints.maxWidth - (span - 1) * gapPx).coerceAtLeast(0).toFloat() / span.coerceAtLeast(1)
+        val height = (unit * rows + (rows - 1) * gapPx + rows * label.roundToPx()).roundToInt()
+            .coerceIn(constraints.minHeight, constraints.maxHeight)
+        val child = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+        layout(child.width, child.height) { child.placeRelative(0, 0) }
     }
 }

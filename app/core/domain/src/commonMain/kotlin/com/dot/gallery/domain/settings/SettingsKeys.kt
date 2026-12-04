@@ -32,6 +32,8 @@ object SettingsKeys {
 
     // Appearance / visual effects
     val allowBlur = PrefKey.bool("allow_blur", default = true)
+    // Zero retains the surface-specific material default; other values are explicit dp radii.
+    val fancyBlurRadius = PrefKey.int("fancy_blur_radius", default = 0)
     val blurMediaViewerBackground = PrefKey.bool("blur_media_viewer_background", default = true)
     val allowGlass = PrefKey.bool("allow_glass", default = false)
     val autoContrast = PrefKey.bool("auto_contrast", default = false)

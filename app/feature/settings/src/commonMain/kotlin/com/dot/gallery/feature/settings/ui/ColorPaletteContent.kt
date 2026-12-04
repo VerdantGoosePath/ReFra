@@ -215,6 +215,7 @@ fun ColorPaletteContent(
     var darkModeValue by rememberPreference(SettingsKeys.darkMode)
     var amoledModeValue by rememberPreference(SettingsKeys.amoledMode)
     var allowBlur by rememberPreference(SettingsKeys.allowBlur)
+    var fancyBlurRadius by rememberPreference(SettingsKeys.fancyBlurRadius)
     var blurMediaViewerBackground by rememberPreference(SettingsKeys.blurMediaViewerBackground)
     var autoContrast by rememberPreference(SettingsKeys.autoContrast)
     var sharedElements by rememberPreference(SettingsKeys.sharedElements)
@@ -252,9 +253,22 @@ fun ColorPaletteContent(
                 isChecked = allowBlur,
                 onCheckedChange = { allowBlur = it },
                 description = stringResource(Res.string.fancy_blur_description),
-                preview = { checked -> BlurPreview(checked && blurMediaViewerBackground) },
+                preview = { checked -> BlurPreview(checked, fancyBlurRadius) },
                 customContent = {
                     Column(modifier = Modifier.padding(top = 16.dp)) {
+                        if (allowBlur) {
+                            Text("Blur intensity", style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                            val choices = listOf(0 to "Default", 12 to "Subtle", 24 to "Medium", 40 to "Strong", 64 to "Very strong")
+                            choices.forEach { (radius, title) ->
+                                SettingsItem(item = SettingsEntity.SwitchPreference(
+                                    title = title,
+                                    isChecked = fancyBlurRadius == radius,
+                                    onCheck = { fancyBlurRadius = radius },
+                                    screenPosition = Position.Alone,
+                                ))
+                            }
+                        }
                         SettingsItem(
                             item = SettingsEntity.SwitchPreference(
                                 title = stringResource(Res.string.blur_media_viewer_background),
@@ -1045,7 +1059,7 @@ private fun AmoledPreview(isChecked: Boolean) {
 
 /** The viewer with a photo over a soft blur of itself, or over plain black. */
 @Composable
-private fun BlurPreview(isChecked: Boolean) {
+private fun BlurPreview(isChecked: Boolean, radius: Int = 0) {
     Box(
         modifier = Modifier
             .width(104.dp)
@@ -1058,7 +1072,7 @@ private fun BlurPreview(isChecked: Boolean) {
                 index = 3,
                 modifier = Modifier
                     .fillMaxSize()
-                    .blur(24.dp)
+                    .blur((if (radius > 0) radius.coerceIn(12, 64) else 24).dp)
             )
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.2f)))
         }

@@ -29,6 +29,12 @@ import dev.chrisbanes.haze.glass.material3.material3
 
 val LocalHazeState = compositionLocalOf { HazeState() }
 
+/** A zero preference keeps each material's original radius. */
+val LocalGalleryBlurRadius = compositionLocalOf { 0.dp }
+
+private fun HazeBlurStyle.withGalleryBlurRadius(radius: androidx.compose.ui.unit.Dp): HazeBlurStyle =
+    if (radius > 0.dp) then { blurRadius(radius) } else this
+
 /**
  * When true, [hazeEffectScaled] renders [hazeGlass] (Liquid-Glass-style refraction) instead of
  * plain [hazeBlur]. Provided per-activity next to [LocalHazeState] and gated on the allow-blur
@@ -108,7 +114,7 @@ fun Modifier.hazeEffectScaled(
     } else {
         hazeBlur(
             input = HazeInput.Backdrop(state),
-            style = style,
+            style = style.withGalleryBlurRadius(LocalGalleryBlurRadius.current),
         )
     }
 }
@@ -122,9 +128,10 @@ fun Modifier.hazeEffectScaled(
 @Composable
 fun rememberTopBarBlurStyle(): HazeBlurStyle {
     val fallback = MaterialTheme.colorScheme.surface
-    return remember(fallback) {
+    val customRadius = LocalGalleryBlurRadius.current
+    return remember(fallback, customRadius) {
         HazeBlurStyle {
-            blurRadius(24.dp)
+            blurRadius(if (customRadius > 0.dp) customRadius else 24.dp)
             noiseFactor(0f)
             // The source list is transparent between rows; fill it with the page colour so the
             // inherited material container doesn't show through as a grey band.
@@ -144,9 +151,10 @@ fun rememberTopBarBlurStyle(): HazeBlurStyle {
 @Composable
 fun rememberSurfaceTopBarBlurStyle(): HazeBlurStyle {
     val fallback = MaterialTheme.colorScheme.surface
-    return remember(fallback) {
+    val customRadius = LocalGalleryBlurRadius.current
+    return remember(fallback, customRadius) {
         HazeBlurStyle {
-            blurRadius(32.dp)
+            blurRadius(if (customRadius > 0.dp) customRadius else 32.dp)
             noiseFactor(0f)
             backgroundColor(fallback)
             colorEffects(emptyList())
@@ -165,9 +173,10 @@ fun rememberSurfaceTopBarBlurStyle(): HazeBlurStyle {
 @Composable
 fun rememberBottomBarBlurStyle(): HazeBlurStyle {
     val fallback = MaterialTheme.colorScheme.surface
-    return remember(fallback) {
+    val customRadius = LocalGalleryBlurRadius.current
+    return remember(fallback, customRadius) {
         HazeBlurStyle {
-            blurRadius(24.dp)
+            blurRadius(if (customRadius > 0.dp) customRadius else 24.dp)
             noiseFactor(0f)
             backgroundColor(fallback)
             colorEffects(emptyList())

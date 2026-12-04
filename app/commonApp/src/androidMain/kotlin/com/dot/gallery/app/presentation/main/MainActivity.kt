@@ -71,6 +71,9 @@ import com.dot.gallery.app.presentation.storycards.StoryViewerScreen
 import com.dot.gallery.feature.timeline.storycards.StoryViewerSnapshot
 import com.dot.gallery.core.presentation.util.LocalHazeGlassEnabled
 import com.dot.gallery.core.presentation.util.LocalHazeState
+import com.dot.gallery.core.presentation.util.LocalGalleryBlurRadius
+import com.dot.gallery.core.ui.settings.rememberPreference
+import com.dot.gallery.domain.settings.SettingsKeys
 import com.dot.gallery.core.presentation.util.Screen
 import com.dot.gallery.app.presentation.util.applyLauncherSplashTheme
 import com.dot.gallery.app.presentation.util.currentLauncherAlias
@@ -195,6 +198,8 @@ class MainActivity : AppCompatActivity() {
                         )
                         val allowBlur by rememberAllowBlur()
                         val allowGlass by rememberAllowGlass()
+                        val fancyBlurRadius by rememberPreference(SettingsKeys.fancyBlurRadius)
+                        val customBlur = fancyBlurRadius.coerceIn(0, 64).dp
                         val hazeState = rememberHazeState()
                         val navController = rememberNavController()
                         val mediaViewerOverlayController = rememberMediaViewerOverlayController()
@@ -318,7 +323,11 @@ class MainActivity : AppCompatActivity() {
                             LocalMediaViewerOverlayController provides mediaViewerOverlayController,
                             LocalHazeBlurStyle provides HazeMaterials.regular(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                            ).then { blurEnabled(allowBlur) },
+                            ).then {
+                                blurEnabled(allowBlur)
+                                if (customBlur > 0.dp) blurRadius(customBlur)
+                            },
+                            LocalGalleryBlurRadius provides customBlur,
                             LocalHazeGlassEnabled provides (allowBlur && allowGlass)
                         ) {
                             SetupMediaProviders(
