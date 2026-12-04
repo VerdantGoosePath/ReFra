@@ -24,11 +24,21 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          # Feature branches are read-only by default; persist reusable Gradle state.
+          cache-read-only: false
+      - uses: actions/cache@v4
+        with:
+          path: build/native-downloads
+          key: native-source-archives-v1-${{ hashFiles('scripts/native/*.sh') }}
+          restore-keys: native-source-archives-v1-
       - name: Install pinned native CMake
         run: |
-          curl -fsSL "https://dl.google.com/android/repository/cmake-3.31.6-linux.zip" -o /tmp/cmake.zip
-          unzip -q /tmp/cmake.zip -d "$ANDROID_HOME/cmake/3.31.6"
-          rm /tmp/cmake.zip
+          if ! test -x "$ANDROID_HOME/cmake/3.31.6/bin/cmake"; then
+            curl -fsSL "https://dl.google.com/android/repository/cmake-3.31.6-linux.zip" -o /tmp/cmake.zip
+            unzip -q /tmp/cmake.zip -d "$ANDROID_HOME/cmake/3.31.6"
+            rm /tmp/cmake.zip
+          fi
           "$ANDROID_HOME/cmake/3.31.6/bin/cmake" --version | head -n 1 | grep -Fx "cmake version 3.31.6"
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/powershell || true
@@ -49,7 +59,7 @@ jobs:
           echo "SIGNING_KEY_PASSWORD=$password" >> "$GITHUB_ENV"
           echo "SIGNING_STORE_PASSWORD=$password" >> "$GITHUB_ENV"
       - name: Build signed ARM64 release APK
-        run: ./gradlew --build-cache :app:androidApp:assembleArm64-v8aNoMLRelease
+        run: ./gradlew --build-cache --console=plain -Prefra.editorAbi=arm64-v8a :app:androidApp:assembleArm64-v8aNoMLRelease
       - name: Verify APK signature and 16 KB alignment
         run: |
           set -euo pipefail

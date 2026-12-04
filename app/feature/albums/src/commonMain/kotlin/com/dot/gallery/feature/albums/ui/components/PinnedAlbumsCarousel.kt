@@ -394,9 +394,13 @@ fun AlbumSectionGrid(
     }
 }
 
+/** Exposes the localized heading without leaking internal generated resources. */
+@Composable
+fun mergedSubfoldersLabel(): String = stringResource(Res.string.album_section_subfolders)
+
 @Composable
 fun MergedSubfoldersGrid(albums: List<Album>, onAlbumClick: (Album) -> Unit, modifier: Modifier = Modifier, columns: Int? = null) {
-    AlbumSectionGrid(albums = albums, title = stringResource(Res.string.album_section_subfolders), modifier = modifier, explicitColumns = columns) { album, modifier ->
+    AlbumSectionGrid(albums = albums, title = mergedSubfoldersLabel(), modifier = modifier, explicitColumns = columns) { album, modifier ->
         AlbumComponent(
             modifier = modifier,
             album = album.copy(label = album.relativePath.trim('/').substringAfterLast('/').ifBlank { album.label }),

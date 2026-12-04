@@ -15,6 +15,14 @@ android {
 
     defaultConfig {
         minSdk = 29
+        // Only filter when the single-ABI feature workflow explicitly requests it.
+        // Normal universal and multi-ABI builds retain their existing coverage.
+        providers.gradleProperty("refra.editorAbi").orNull?.let { abi ->
+            require(abi in setOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")) {
+                "Unsupported refra.editorAbi: $abi"
+            }
+            ndk.abiFilters.add(abi)
+        }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-rules.pro")
         externalNativeBuild {

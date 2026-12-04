@@ -141,8 +141,7 @@ import com.dot.gallery.core.ui.components.GalleryLayoutAction
 import com.dot.gallery.core.ui.components.GalleryLayoutPill
 import com.dot.gallery.feature.albums.ui.components.MergedSubfoldersGrid
 import com.dot.gallery.feature.albums.ui.components.AlbumComponent
-import com.dot.gallery.feature.albums.generated.resources.Res as AlbumsRes
-import com.dot.gallery.feature.albums.generated.resources.album_section_subfolders
+import com.dot.gallery.feature.albums.ui.components.mergedSubfoldersLabel
 import com.dot.gallery.feature.albums.ui.components.LockedAlbumThumbnail
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -490,7 +489,7 @@ fun AlbumTimelineScreen(
                         item(key = "folder_header", span = { GridItemSpan(maxLineSpan) }) { headerContent() }
                         item(key = "folder_heading", span = { GridItemSpan(maxLineSpan) }) {
                             Text(
-                                text = stringResource(AlbumsRes.string.album_section_subfolders),
+                                text = mergedSubfoldersLabel(),
                                 style = MaterialTheme.typography.titleMedium,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                             )
