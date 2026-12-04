@@ -50,6 +50,20 @@ class JustifiedMosaicLayoutTest {
         assertTrue(justifiedMosaicRowSizes(List(10) { 1f }, 0).all { it == 1 })
     }
 
+    @Test fun extremelyNarrowRowsStillHaveUsableThumbnailWidths() {
+        val ratios = List(12) { 0.12f }
+        for (columns in 0..6) {
+            var start = 0
+            for (size in justifiedMosaicRowSizes(ratios, columns)) {
+                val geometry = justifiedMosaicGeometry(1000, 3, ratios.subList(start, start + size), columns)
+                assertTrue(geometry.widths.all { it >= 145 })
+                assertTrue(geometry.height >= 180)
+                start += size
+            }
+            assertEquals(ratios.size, start)
+        }
+    }
+
     @Test fun invalidAndExtremeRatiosHaveSafeGeometry() {
         assertEquals(1f, mosaicLayoutRatio(Float.NaN), 0f)
         assertEquals(1f, mosaicLayoutRatio(0f), 0f)

@@ -802,7 +802,7 @@ object Settings {
                 prefs.getInt(key, defaultValue)
             }
 
-            return remember(storedSize) {
+            return remember(prefs, key, storedSize) {
                 object : MutableState<Int> {
                     override var value: Int
                         get() = storedSize

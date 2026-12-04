@@ -20,11 +20,6 @@ import kotlin.math.roundToInt
 fun mosaicLayoutRatio(ratio: Float): Float =
     if (ratio.isFinite() && ratio > 0f) ratio.coerceIn(0.12f, 8f) else 1f
 
-/**
- * Partition consecutive media into justified rows, minimizing deviation from a target height.
- * Dynamic programming balances the entire section including its tail, with a bounded lookahead
- * per position. It is deterministic and O(n * columns), with no sorting or per-frame computation.
- */
 /** Actual-aspect zoom levels use a target row ratio, not a literal column count. */
 internal fun actualMosaicTarget(level: Int): Float = when (level.coerceIn(0, 6)) {
     6 -> 4f
@@ -36,6 +31,11 @@ internal fun actualMosaicTarget(level: Int): Float = when (level.coerceIn(0, 6))
     else -> 0.85f
 }
 
+/**
+ * Partition consecutive media into justified rows, minimizing deviation from a target height.
+ * Dynamic programming balances the section and its tail with bounded lookahead. A candidate
+ * row must keep its narrowest thumbnail large enough even when the row is not full width.
+ */
 fun justifiedMosaicRowSizes(aspectRatios: List<Float>, columns: Int): List<Int> {
     val n = aspectRatios.size
     val target = actualMosaicTarget(columns).toDouble()
@@ -51,7 +51,8 @@ fun justifiedMosaicRowSizes(aspectRatios: List<Float>, columns: Int): List<Int> 
             sum += ratio
             narrowest = minOf(narrowest, ratio)
             // Never pack tiny cells into a row merely to justify its width.
-            if (end > start && (sum > target * 1.35 || narrowest / sum < 0.15)) break
+            val narrowestWidthFraction = narrowest * minOf(1.0 / sum, 2.0 / target)
+            if (end > start && (sum > target * 1.35 || narrowestWidthFraction < 0.15)) break
             val logHeight = ln(target / sum)
             val rowCost = logHeight * logHeight + 0.025 +
                 (if (sum < target * 0.5) 2.0 else 0.0) +

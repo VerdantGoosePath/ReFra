@@ -28,7 +28,7 @@ actual fun rememberMosaicMediaAspectRatios(media: List<Media>, enabled: Boolean)
             val pending = HashMap<Uri, MutableList<Pair<Media, DimensionKey>>>()
             for (item in media) {
                 ensureActive()
-                val uri = item.getUri()
+                val uri = runCatching { item.getUri() }.getOrNull() ?: continue
                 if (uri.authority != MediaStore.AUTHORITY) continue
                 val key = DimensionKey(uri, item.timestamp, item.size)
                 val cached = ratioCache.get(key)
