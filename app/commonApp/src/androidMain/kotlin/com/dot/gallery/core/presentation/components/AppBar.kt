@@ -287,6 +287,7 @@ fun AppBarContainer(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val scrollToTop = LocalScrollToTop.current
     val bottomNavItems = rememberNavigationItems()
+    val navMediaDistributor = LocalMediaDistributor.current
     val overlayDismissBridge = remember { ViewerDismissBridge() }
     val window = LocalWindowInfo.current.containerSize
     val density = LocalDensity.current
@@ -561,7 +562,7 @@ fun AppBarContainer(
                                 ClassicNavigationRail(
                                     selectedRoute = railRoute,
                                     navigationItems = bottomNavItems,
-                                    onClick = { onNavItemClick(navController, it, scrollToTop) },
+                                    onClick = { onNavItemClick(navController, it, scrollToTop, navMediaDistributor) },
                                     onSearchClick = searchActionFor(railRoute) {
                                         openSearch(navController)
                                     },
@@ -570,7 +571,7 @@ fun AppBarContainer(
                                 GalleryNavigationRailContent(
                                     selectedRoute = selectedNavigationRoute,
                                     navigationItems = bottomNavItems,
-                                    onClick = { onNavItemClick(navController, it, scrollToTop) },
+                                    onClick = { onNavItemClick(navController, it, scrollToTop, navMediaDistributor) },
                                     // On search itself the circle leaves, growing into the bar.
                                     onSearchClick = searchActionFor(currentRoute) {
                                         navController.navigate(Screen.SearchScreen())
@@ -594,7 +595,7 @@ fun AppBarContainer(
                             ClassicNavBar(
                                 selectedRoute = barRoute,
                                 navigationItems = bottomNavItems,
-                                onClick = { onNavItemClick(navController, it, scrollToTop) },
+                                onClick = { onNavItemClick(navController, it, scrollToTop, navMediaDistributor) },
                                 onSearchClick = searchActionFor(barRoute) {
                                     openSearch(navController)
                                 },
@@ -613,7 +614,7 @@ fun AppBarContainer(
                                 modifier = Modifier.fillMaxWidth(),
                                 backStackEntry = backStackEntry,
                                 navigationItems = bottomNavItems,
-                                onClick = { onNavItemClick(navController, it, scrollToTop) },
+                                onClick = { onNavItemClick(navController, it, scrollToTop, navMediaDistributor) },
                                 onSearchClick = { navController.navigate(Screen.SearchScreen()) },
                                 // Only the visible navigation owns the search bounds key.
                                 sharedTransitionScope = this@SharedTransitionLayout
@@ -673,14 +674,17 @@ private fun onNavItemClick(
     navController: NavController,
     route: String,
     scrollToTop: ScrollToTopController,
+    distributor: com.dot.gallery.core.MediaDistributor,
 ) {
     // Re-tapping the already-selected tab scrolls that screen back to the top
     // instead of doing nothing. Otherwise navigate to the tab.
     val albumId = albumIdFromNavigationRoute(route)
     val current = navController.currentBackStackEntry
     if (albumId != null) {
+        val locked = distributor.lockedAlbumsFlow.value.mapTo(HashSet()) { it.id }
+        if (shortcutAlbum(albumId, distributor.albumsFlow.value, locked) == null) return
         if (current?.destination?.route != Screen.AlbumViewScreen.albumAndName() ||
-            current.arguments?.getLong("albumId") != albumId) {
+            current?.arguments?.getLong("albumId") != albumId) {
             // Album arguments must not restore another album's saved tab state.
             navController.navigate(route) { launchSingleTop = true }
         }

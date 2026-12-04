@@ -111,17 +111,13 @@ private fun GridVideoTimeControl(title: String, time: GridVideoTime, defaultSeco
             }
         }
     }
-    if (seconds) {
-        val upper = minOf(120f, secondsLimit).coerceAtLeast(0.1f)
-        ExactValueSlider(title, time.seconds, 0.1f, upper, 0.1f, secondsLimit.coerceAtLeast(upper), "s", manualEntryContent = unitChooser) {
-            onChange(time.copy(seconds = it))
-        }
-    } else {
-        val upper = max.coerceAtLeast(min)
-        val manualMax = if (step == 0.1f) upper else 99.9f
-        ExactValueSlider(title, time.percent, min, upper, step, manualMax, "%", manualMin = 0.1f, manualEntryContent = unitChooser) {
-            onChange(time.copy(percent = it))
-        }
+    val lower = if (seconds) 0.1f else min
+    val upper = if (seconds) minOf(120f, secondsLimit).coerceAtLeast(lower) else max.coerceAtLeast(lower)
+    val manualMax = if (seconds) secondsLimit.coerceAtLeast(upper) else if (step == 0.1f) upper else 99.9f
+    ExactValueSlider(title, if (seconds) time.seconds else time.percent,
+        lower, upper, if (seconds) 0.1f else step, manualMax, if (seconds) "s" else "%",
+        manualMin = 0.1f, manualEntryContent = unitChooser) {
+        onChange(if (seconds) time.copy(seconds = it) else time.copy(percent = it))
     }
 }
 

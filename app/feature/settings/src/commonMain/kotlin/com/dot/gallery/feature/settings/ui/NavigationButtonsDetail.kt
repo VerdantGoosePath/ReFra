@@ -154,7 +154,6 @@ private fun AlbumShortcutSheet(
     var name by remember { mutableStateOf("") }
     var icon by remember { mutableStateOf("folder") }
     val parent = stack.lastOrNull()
-    val level = if (parent == null) albums else children(parent)
     fun back() {
         if (step == 2) step = 1 else if (stack.isNotEmpty()) {
             stack = stack.dropLast(1); selected = stack.lastOrNull()
@@ -170,13 +169,14 @@ private fun AlbumShortcutSheet(
                     Text(if (step == 1) parent?.label ?: "Choose an album" else "Name and icon", style = MaterialTheme.typography.titleLarge)
                 }
             }
-            AnimatedContent(targetState = step to stack.size, modifier = Modifier.weight(1f),
+            AnimatedContent(targetState = step to stack, modifier = Modifier.weight(1f),
                 transitionSpec = {
-                    if (targetState.first > initialState.first || (targetState.first == initialState.first && targetState.second > initialState.second))
+                    if (targetState.first > initialState.first || (targetState.first == initialState.first && targetState.second.size > initialState.second.size))
                         (slideInHorizontally { it } + fadeIn()) togetherWith (slideOutHorizontally { -it } + fadeOut())
                     else (slideInHorizontally { -it } + fadeIn()) togetherWith (slideOutHorizontally { it } + fadeOut())
                 }, label = "albumShortcutPicker") { target ->
                 if (target.first == 1) {
+                    val level = target.second.lastOrNull()?.let(children) ?: albums
                     LazyVerticalGrid(columns = GridCells.Adaptive(100.dp), contentPadding = PaddingValues(6.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(level, key = { it.id }) { album ->

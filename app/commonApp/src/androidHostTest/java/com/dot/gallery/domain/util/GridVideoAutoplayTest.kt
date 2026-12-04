@@ -7,7 +7,7 @@ import org.junit.Test
 class GridVideoAutoplayTest {
     @Test fun selectedPriorityAndBound() {
         val config = GridVideoAutoplay(enabled = true, maximum = 2, followScroll = true)
-        assertEquals(setOf(3L, 2L), gridAutoplayIds(config, listOf(1L, 2L, 3L), linkedSetOf(3L, 99L, 2L)))
+        assertEquals(listOf(3L, 2L), gridAutoplayIds(config, listOf(1L, 2L, 3L), linkedSetOf(3L, 99L, 2L)).toList())
         assertEquals(setOf(1L, 2L), gridAutoplayIds(config.copy(selected = false), listOf(1L, 2L, 3L), linkedSetOf(3L)))
         assertTrue(gridAutoplayIds(config.copy(enabled = false), listOf(1L), setOf(1L)).isEmpty())
     }

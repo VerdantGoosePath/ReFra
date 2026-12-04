@@ -13,6 +13,9 @@ import androidx.compose.material.icons.outlined.Collections
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.backhandler.BackHandler
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -33,7 +36,7 @@ import com.dot.gallery.domain.util.isEncrypted
 import kotlinx.coroutines.launch
 
 /** Selection is kept by real bucket ID, never by synthetic merged-album ID. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
 fun CollectionMediaPickerSheet(
     state: AppBottomSheetState,
@@ -83,11 +86,22 @@ fun CollectionMediaPickerSheet(
         val childIds = subfolders.flatMap { it.sourceAlbumIds }.toSet()
         (mediaState.pagerMedia.ifEmpty { mediaState.media }).filter { !it.isCloud && !it.isEncrypted && it.albumID in allowedIds && it.albumID !in childIds }.distinctBy { it.id }
     }
-    LaunchedEffect(media) { media.forEach { known[it.id] = it } }
     val timeline = if (pathTab || step == 2 && mode == "create")
         distributor.timelineMediaFlow.collectAsState(initial = MediaState<UriMedia>()).value else MediaState<UriMedia>()
     val collectionFlow = remember(collectionId) { collectionId?.let { distributor.collectionMediaFlow(it) } }
     val existing = if (step == 2 && collectionFlow != null) collectionFlow.collectAsState().value else MediaState<UriMedia>()
+    val chosenFolderCovers = remember { mutableStateMapOf<Long, List<UriMedia>>() }
+    val chosenFolders = folderIds.toList()
+    LaunchedEffect(step, chosenFolders) {
+        if (step == 2 && mode == "create") {
+            for (id in chosenFolders) {
+                if (id in chosenFolderCovers) continue
+                val result = distributor.albumTimelineMediaFlow(id, AlbumMediaLoadMode.Complete)
+                    .first { !it.isLoading && !it.isPartial }
+                chosenFolderCovers[id] = result.pagerMedia.ifEmpty { result.media }.filter { it.albumID == id }
+            }
+        }
+    }
     fun clearAuto() {
         current?.let { autoAdded.remove(it.id)?.forEach { id -> folderIds.remove(id) } }
     }
@@ -120,15 +134,15 @@ fun CollectionMediaPickerSheet(
     val displayedAlbums = if (pathTab) pathMatches else if (current == null) roots else subfolders
     val displayedMedia = if (pathTab) pathMedia else media
     val covers = if (mode == "create") {
-        (known.values.toList() + timeline.pagerMedia.ifEmpty { timeline.media }).filter {
+        (known.values.toList() + chosenFolderCovers.values.flatten() + timeline.pagerMedia.ifEmpty { timeline.media }).filter {
             (it.id in mediaIds || it.albumID in folderIds) && it.albumID in allowedIds && !it.isCloud && !it.isEncrypted
         }.distinctBy { it.id }
     } else existing.pagerMedia.ifEmpty { existing.media }.filter { !it.isCloud && !it.isEncrypted }
     // Recheck membership when saving, including locks or ignored rules changed while the sheet was open.
-    fun save() {
+    fun save(coverOverride: Long? = cover) {
         val validAlbums = folderIds.filter { it in allowedIds }
         val validMedia = mediaIds.filter { id -> known[id]?.albumID in allowedIds }
-        val selectedCover = cover?.takeIf { id -> covers.any { it.id == id } || id == initialCover }
+        val selectedCover = coverOverride?.takeIf { id -> covers.any { it.id == id } || id == initialCover }
         scope.launch {
             state.hide()
             onSave(name.trim(), validAlbums, validMedia, selectedCover)
@@ -139,9 +153,12 @@ fun CollectionMediaPickerSheet(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow, shape = ExpressiveSheetShape,
         dragHandle = { DragHandle(modifier = Modifier.padding(vertical = 5.dp)) },
     ) {
+        BackHandler(enabled = step == 2 && mode == "create" || step == 1 && current != null && !pathTab) {
+            if (step == 2) step = 1 else if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex)
+        }
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.86f).padding(horizontal = 16.dp).navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (step == 1 && current != null || step == 2 && mode == "create") {
+                if (step == 1 && current != null && !pathTab || step == 2 && mode == "create") {
                     IconButton(onClick = { if (step == 2) step = 1 else stack.removeAt(stack.lastIndex) }) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back")
                     }
@@ -156,7 +173,7 @@ fun CollectionMediaPickerSheet(
             AnimatedContent(targetState = step, modifier = Modifier.weight(1f), label = "collection step") { page ->
                 if (page == 1) Column(Modifier.fillMaxSize()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = !pathTab, onClick = { pathTab = false }, label = { Text("Albums") })
+                        FilterChip(selected = !pathTab, onClick = { pathTab = false }, label = { Text("Media") })
                         FilterChip(selected = pathTab, onClick = { pathTab = true }, label = { Text("Path") })
                     }
                     if (pathTab) OutlinedTextField(query, { query = it }, label = { Text("Path or regular expression") },
@@ -191,18 +208,18 @@ fun CollectionMediaPickerSheet(
                         singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Cover", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                        FilterChip(selected = cover == null, onClick = { cover = null }, label = { Text("Automatic") })
+                        FilterChip(selected = cover == null, onClick = { cover = null; if (mode == "cover") save(null) }, label = { Text("Automatic") })
                     }
                     if (existing.isLoading && collectionId != null || mode == "create" && timeline.isLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
                     LazyVerticalGrid(columns = GridCells.Adaptive(92.dp), modifier = Modifier.weight(1f),
                         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(covers, key = { it.id }) { item ->
-                            PickerTile(item.getUri(), item.label, cover == item.id, onClick = { cover = item.id })
+                            PickerTile(item.getUri(), item.label, cover == item.id, onClick = { cover = item.id; if (mode == "cover") save(item.id) })
                         }
                     }
                 }
             }
-            Button(
+            if (mode != "cover") Button(
                 enabled = if (step == 1) mode == "create" || selectionCount > 0 else mode == "cover" || name.isNotBlank(),
                 onClick = { if (step == 1 && mode == "create") step = 2 else save() },
                 modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
