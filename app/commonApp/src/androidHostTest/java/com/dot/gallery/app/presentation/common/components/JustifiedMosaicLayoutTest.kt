@@ -35,12 +35,19 @@ class JustifiedMosaicLayoutTest {
         }
     }
 
-    @Test fun narrowOrphanIsCenteredWithoutExcessiveHeight() {
+    @Test fun narrowOrphanIsStartAlignedWithoutExcessiveHeight() {
         val geometry = justifiedMosaicGeometry(1000, 3, listOf(0.2f), 4)
-        assertEquals(500, geometry.height)
-        assertEquals(100, geometry.widths.single())
-        assertEquals(450, geometry.start)
-        assertEquals(null, geometry.cellAt(100f))
+        assertEquals(606, geometry.height)
+        assertEquals(180, geometry.widths.single())
+        assertEquals(0, geometry.start)
+        assertEquals(0, geometry.cellAt(100f))
+        assertEquals(null, geometry.cellAt(180f))
+    }
+
+    @Test fun additionalZoomLevelsIncreaseSinglePortraitSize() {
+        val heights = (3 downTo 0).map { justifiedMosaicGeometry(1000, 1, listOf(0.4f), it).height }
+        assertTrue(heights.zipWithNext().all { (a, b) -> a < b })
+        assertTrue(justifiedMosaicRowSizes(List(10) { 1f }, 0).all { it == 1 })
     }
 
     @Test fun invalidAndExtremeRatiosHaveSafeGeometry() {

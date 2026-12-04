@@ -121,7 +121,7 @@ fun <T : Media> buildMosaicDisplayItems(
             if (section.isEmpty()) return
             val ratios = section.map { mosaicLayoutRatio(aspectRatios[it.media.id] ?: 1f) }
             var start = 0
-            for (size in justifiedMosaicRowSizes(ratios, safeColumns)) {
+            for (size in justifiedMosaicRowSizes(ratios, columns)) {
                 val end = start + size
                 result.add(MosaicDisplayItem.PairTileItem(
                     mediaItems = section.subList(start, end).toList(),
@@ -300,7 +300,7 @@ fun <T : Media> MosaicMediaGrid(
 
     val safeColumns = safeMosaicColumns(columns)
     val actualAspectRatio by rememberPreference(SettingsKeys.mosaicActualAspectRatio)
-    val plan = displayPlan ?: rememberMosaicDisplayPlan(mappedData, allowHeaders, safeColumns, metadataState)
+    val plan = displayPlan ?: rememberMosaicDisplayPlan(mappedData, allowHeaders, columns, metadataState)
     val displayItems = plan.value
     KeepAtTopOnPrepend(gridState, displayItems?.firstOrNull()?.key)
 
@@ -497,7 +497,7 @@ fun <T : Media> MosaicMediaGrid(
                     orderedGridKeys = orderedGridKeys,
                     gridKeyToMediaIds = gridKeyToMediaIds,
                     justifiedRowRatios = justifiedRowRatios,
-                    justifiedColumns = safeColumns,
+                    justifiedColumns = columns,
                 ),
             columns = GridCells.Fixed(safeColumns),
             contentPadding = paddingValues,
@@ -696,7 +696,7 @@ fun <T : Media> MosaicMediaGrid(
                                     }
                                 }
                             ) { measurables, constraints ->
-                                val geometry = justifiedMosaicGeometry(constraints.maxWidth, 1.dp.roundToPx(), ratios, safeColumns)
+                                val geometry = justifiedMosaicGeometry(constraints.maxWidth, 1.dp.roundToPx(), ratios, columns)
                                 val height = geometry.height.coerceIn(constraints.minHeight, constraints.maxHeight)
                                 val children = measurables.mapIndexed { i, measurable ->
                                     measurable.measure(Constraints.fixed(geometry.widths.getOrElse(i) { 0 }, height))

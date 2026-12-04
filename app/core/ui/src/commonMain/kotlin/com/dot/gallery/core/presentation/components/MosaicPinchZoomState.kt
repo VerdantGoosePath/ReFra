@@ -59,18 +59,22 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import com.dot.gallery.core.Constants.mosaicColumnsList
+import com.dot.gallery.core.ui.settings.rememberPreference
+import com.dot.gallery.domain.settings.SettingsKeys
 
 
 @Stable
 class MosaicPinchZoomState(
     initialColumnsIndex: Int,
     val gridState: LazyGridState,
+    val actualAspectRatio: Boolean = false,
 ) {
-    var currentColumnsIndex by mutableIntStateOf(initialColumnsIndex.coerceIn(0, mosaicColumnsList.lastIndex))
+    val columnsList = if (actualAspectRatio) mosaicColumnsList + listOf(2, 1, 0) else mosaicColumnsList
+    var currentColumnsIndex by mutableIntStateOf(initialColumnsIndex.coerceIn(0, columnsList.lastIndex))
         private set
 
     val currentColumns: Int
-        get() = mosaicColumnsList[currentColumnsIndex]
+        get() = columnsList[currentColumnsIndex]
 
     var isZooming by mutableStateOf(false)
         set
@@ -89,7 +93,7 @@ class MosaicPinchZoomState(
         set
 
     fun updateColumnsIndex(index: Int) {
-        currentColumnsIndex = index.coerceIn(0, mosaicColumnsList.lastIndex)
+        currentColumnsIndex = index.coerceIn(0, columnsList.lastIndex)
     }
 }
 
@@ -98,8 +102,9 @@ fun rememberMosaicPinchZoomState(
     initialColumnsIndex: Int = mosaicColumnsList.indexOf(4),
     gridState: LazyGridState = rememberLazyGridState(),
 ): MosaicPinchZoomState {
-    return remember(gridState) {
-        MosaicPinchZoomState(initialColumnsIndex, gridState)
+    val actualAspectRatio by rememberPreference(SettingsKeys.mosaicActualAspectRatio)
+    return remember(gridState, actualAspectRatio) {
+        MosaicPinchZoomState(initialColumnsIndex, gridState, actualAspectRatio)
     }
 }
 
@@ -161,7 +166,7 @@ fun MosaicPinchZoomLayout(
                                     }
 
                                     val snapZone = when {
-                                        s > 1.15f && state.currentColumnsIndex < mosaicColumnsList.lastIndex -> 1
+                                        s > 1.15f && state.currentColumnsIndex < state.columnsList.lastIndex -> 1
                                         s < 0.85f && (state.currentColumnsIndex > 0 || onPinchOutPastMin != null) -> -1
                                         else -> 0
                                     }
@@ -189,7 +194,7 @@ fun MosaicPinchZoomLayout(
                             // Determine target column index based on accumulated scale
                             val scale = state.accumulatedScale
                             val targetIndex = if (scale > 1.15f) {
-                                (state.currentColumnsIndex + 1).coerceAtMost(mosaicColumnsList.lastIndex)
+                                (state.currentColumnsIndex + 1).coerceAtMost(state.columnsList.lastIndex)
                             } else if (scale < 0.85f) {
                                 (state.currentColumnsIndex - 1).coerceAtLeast(0)
                             } else {
@@ -204,7 +209,8 @@ fun MosaicPinchZoomLayout(
                                 state.updateColumnsIndex(targetIndex)
                                 val newCols = state.currentColumns
                                 val compensationScale =
-                                    oldCols.toFloat() / newCols.toFloat()
+                                    if (state.actualAspectRatio) actualMosaicTarget(oldCols) / actualMosaicTarget(newCols)
+                                    else oldCols.toFloat() / newCols.toFloat()
                                 scope.launch {
                                     state.scaleAnimatable.snapTo(compensationScale)
                                     state.scaleAnimatable.animateTo(
@@ -275,8 +281,8 @@ private fun MosaicZoomIndicator(
         val idx = state.currentColumnsIndex
         val currentCols = state.currentColumns
         // Left = zoom-in target (fewer cols), Right = zoom-out target (more cols)
-        val leftCols = if (idx < mosaicColumnsList.lastIndex) mosaicColumnsList[idx + 1] else null
-        val rightCols = if (idx > 0) mosaicColumnsList[idx - 1] else null
+        val leftCols = if (idx < state.columnsList.lastIndex) state.columnsList[idx + 1] else null
+        val rightCols = if (idx > 0) state.columnsList[idx - 1] else null
 
         val animatedProgress by animateFloatAsState(
             targetValue = state.zoomProgress,
@@ -307,7 +313,7 @@ private fun MosaicZoomIndicator(
         ) {
             // Left number (zoom-in target)
             Text(
-                text = leftCols?.toString() ?: "",
+                text = if (state.actualAspectRatio) "" else leftCols?.toString() ?: "",
                 color = if (leftCols != null) {
                     if (leftFill >= 1f) activeColor else numberColor
                 } else dimColor,
@@ -329,7 +335,7 @@ private fun MosaicZoomIndicator(
 
             // Center number (current)
             Text(
-                text = "$currentCols",
+                text = if (state.actualAspectRatio) "•" else "$currentCols",
                 color = numberColor,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
@@ -349,7 +355,7 @@ private fun MosaicZoomIndicator(
 
             // Right number (zoom-out target)
             Text(
-                text = rightCols?.toString() ?: "",
+                text = if (state.actualAspectRatio) "" else rightCols?.toString() ?: "",
                 color = if (rightCols != null) {
                     if (rightFill >= 1f) activeColor else numberColor
                 } else dimColor,

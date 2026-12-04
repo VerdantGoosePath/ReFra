@@ -792,8 +792,10 @@ object Settings {
                         windowSizeClass?.widthSizeClass == WindowWidthSizeClass.Expanded
             }
 
-            val key by rememberedDerivedState {
-                if (isLandscape) "mosaic_grid_size_landscape" else "mosaic_grid_size"
+            val actualAspectRatio by rememberPreference(SettingsKeys.mosaicActualAspectRatio)
+            val key by rememberedDerivedState(actualAspectRatio, isLandscape) {
+                val base = if (isLandscape) "mosaic_grid_size_landscape" else "mosaic_grid_size"
+                if (actualAspectRatio) "${base}_actual" else base
             }
 
             var storedSize = remember(prefs, key, defaultValue, orientation, windowSizeClass) {

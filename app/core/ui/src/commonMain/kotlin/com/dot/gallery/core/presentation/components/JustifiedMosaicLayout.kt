@@ -25,17 +25,33 @@ fun mosaicLayoutRatio(ratio: Float): Float =
  * Dynamic programming balances the entire section including its tail, with a bounded lookahead
  * per position. It is deterministic and O(n * columns), with no sorting or per-frame computation.
  */
+/** Actual-aspect zoom levels use a target row ratio, not a literal column count. */
+internal fun actualMosaicTarget(level: Int): Float = when (level.coerceIn(0, 6)) {
+    6 -> 4f
+    5 -> 3.7f
+    4 -> 3.3f
+    3 -> 2.8f
+    2 -> 2.1f
+    1 -> 1.4f
+    else -> 0.85f
+}
+
 fun justifiedMosaicRowSizes(aspectRatios: List<Float>, columns: Int): List<Int> {
     val n = aspectRatios.size
-    val target = safeMosaicColumns(columns).toDouble()
-    val limit = safeMosaicColumns(columns) * 3
+    val target = actualMosaicTarget(columns).toDouble()
+    val limit = maxOf(1, kotlin.math.ceil(target * 3).toInt())
     val cost = DoubleArray(n + 1) { Double.POSITIVE_INFINITY }
     val next = IntArray(n)
     cost[n] = 0.0
     for (start in n - 1 downTo 0) {
         var sum = 0.0
+        var narrowest = Double.POSITIVE_INFINITY
         for (end in start until minOf(n, start + limit)) {
-            sum += mosaicLayoutRatio(aspectRatios[end]).toDouble()
+            val ratio = mosaicLayoutRatio(aspectRatios[end]).toDouble()
+            sum += ratio
+            narrowest = minOf(narrowest, ratio)
+            // Never pack tiny cells into a row merely to justify its width.
+            if (end > start && (sum > target * 1.35 || narrowest / sum < 0.15)) break
             val logHeight = ln(target / sum)
             val rowCost = logHeight * logHeight + 0.025 +
                 (if (sum < target * 0.5) 2.0 else 0.0) +
@@ -123,12 +139,14 @@ fun justifiedMosaicGeometry(width: Int, gapPx: Int, aspectRatios: List<Float>, c
     val available = width - gutters
     val ratios = aspectRatios.map(::mosaicLayoutRatio)
     val sum = ratios.sum()
-    // Only an exceptionally narrow tail/section needs a centered, non-full-width row.
+    // Narrow tails use a bounded height and stay aligned to the start.
     val idealHeight = available / sum
-    val heightLimit = width * (2f / safeMosaicColumns(columns))
-    val height = minOf(idealHeight, heightLimit).roundToInt().coerceAtLeast(1)
+    val heightLimit = width * (2f / actualMosaicTarget(columns))
+    val height = minOf(idealHeight, heightLimit).roundToInt().coerceAtLeast(if (n == 1) (width * 0.18f).roundToInt().coerceAtLeast(1) else 1)
     val usableWidth = if (idealHeight <= heightLimit) available
-        else (heightLimit * sum).roundToInt().coerceIn(minOf(n, available), available)
+        else (heightLimit * sum).roundToInt().coerceIn(
+            if (n == 1) (width * 0.18f).roundToInt().coerceIn(1, available) else minOf(n, available), available
+        )
     // Cumulative rounding distributes pixels exactly; enforce nonzero widths on real screens.
     val minWidth = if (usableWidth >= n) 1 else 0
     var used = 0
@@ -141,5 +159,5 @@ fun justifiedMosaicGeometry(width: Int, gapPx: Int, aspectRatios: List<Float>, c
             )
         (boundary - used).also { used = boundary }
     }
-    return JustifiedMosaicGeometry(height, (width - usableWidth - gutters) / 2, widths, gap)
+    return JustifiedMosaicGeometry(height, 0, widths, gap)
 }
