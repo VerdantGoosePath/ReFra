@@ -98,7 +98,12 @@ fun <T : Media> MediaViewQuickBottomBar(
     placement: ViewerActionPlacement = ViewerActionPlacement.BOTTOM,
     castButton: (@Composable (followTheme: Boolean) -> Unit)? = null,
     onRotate: (() -> Unit)? = null,
-    followThemeOverride: Boolean? = null
+    followThemeOverride: Boolean? = null,
+    shuffleActive: Boolean = false,
+    orientationGroupingActive: Boolean = false,
+    orientationReady: Boolean = true,
+    onToggleShuffle: (() -> Unit)? = null,
+    onToggleOrientation: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -186,6 +191,11 @@ fun <T : Media> MediaViewQuickBottomBar(
         castButton = castButton,
         onRotate = onRotate,
         followThemeOverride = followThemeOverride,
+        shuffleActive = shuffleActive,
+        orientationGroupingActive = orientationGroupingActive,
+        orientationReady = orientationReady,
+        onToggleShuffle = onToggleShuffle,
+        onToggleOrientation = onToggleOrientation,
         isFavorite = isFavorite,
         onToggleFavorite = { media, target ->
             scope.launch {

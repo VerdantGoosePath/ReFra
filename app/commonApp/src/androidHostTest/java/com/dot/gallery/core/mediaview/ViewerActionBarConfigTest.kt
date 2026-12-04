@@ -63,6 +63,26 @@ class ViewerActionBarConfigTest {
     }
 
     @Test
+    fun swipeOrderTogglesAreOptInAndAvailableInBothPlacements() {
+        val defaults = ViewerActionBarConfig()
+        for (action in listOf(ViewerQuickAction.TOGGLE_SHUFFLE, ViewerQuickAction.GROUP_ORIENTATION)) {
+            assertFalse(action in defaults.actions)
+            assertFalse(action in defaults.topActions)
+            val bottom = defaults.copy(actions = defaults.actions + action)
+            val top = bottom.withTopSlot(ViewerActionPlacement.TOP_END, action)
+            assertFalse(action in top.actions)
+            assertEquals(action, top.topEnd)
+            for (config in listOf(bottom, top)) {
+                val sanitized = config.sanitized()
+                assertEquals(sanitized, Json.decodeFromString(
+                    ViewerActionBarConfig.serializer(),
+                    Json.encodeToString(ViewerActionBarConfig.serializer(), sanitized),
+                ))
+            }
+        }
+    }
+
+    @Test
     fun sanitizedPreservesOrderAndDropsDuplicates() {
         val config = ViewerActionBarConfig(
             actions = listOf(

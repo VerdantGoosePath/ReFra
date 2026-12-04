@@ -12,7 +12,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Color
+import com.dot.gallery.core.ui.generated.resources.Res as UiRes
+import com.dot.gallery.core.ui.generated.resources.viewer_enable_shuffle
+import com.dot.gallery.core.ui.generated.resources.viewer_disable_shuffle
+import com.dot.gallery.core.ui.generated.resources.viewer_enable_orientation
+import com.dot.gallery.core.ui.generated.resources.viewer_disable_orientation
+import org.jetbrains.compose.resources.stringResource
 import com.dot.gallery.core.LocalEventHandler
 import com.dot.gallery.core.setFollowTheme
 import com.dot.gallery.core.ui.mediaview.ViewerActionPlacement
@@ -91,6 +101,11 @@ fun <T : Media> MediaViewQuickBottomBar(
     // Rotate slot: null when rotation does not apply to the current item, which hides the action.
     onRotate: (() -> Unit)? = null,
     followThemeOverride: Boolean? = null,
+    shuffleActive: Boolean = false,
+    orientationGroupingActive: Boolean = false,
+    orientationReady: Boolean = true,
+    onToggleShuffle: (() -> Unit)? = null,
+    onToggleOrientation: (() -> Unit)? = null,
 ) {
     val visualPolicy = LocalMediaViewerVisualPolicy.current
     val isVideo by rememberedDerivedState(currentMedia) {
@@ -140,6 +155,18 @@ fun <T : Media> MediaViewQuickBottomBar(
             vaultDeleteAvailable = currentVault != null && deleteMedia != null,
         )
         if (currentMedia.isTrashed) {
+            // Order actions do not mutate media, so they also work for the trash viewer.
+            quickActions.forEach { action ->
+                when (action) {
+                    ViewerQuickAction.TOGGLE_SHUFFLE -> if (onToggleShuffle != null) {
+                        ViewerOrderButton(currentMedia, action, shuffleActive, enabled, followTheme, onToggleShuffle)
+                    }
+                    ViewerQuickAction.GROUP_ORIENTATION -> if (onToggleOrientation != null) {
+                        ViewerOrderButton(currentMedia, action, orientationGroupingActive, enabled && orientationReady, followTheme, onToggleOrientation)
+                    }
+                    else -> Unit
+                }
+            }
             if (placement == ViewerActionPlacement.BOTTOM) {
                 if (capabilities.trash) {
                     trashedActions(currentMedia, followTheme)
@@ -152,6 +179,12 @@ fun <T : Media> MediaViewQuickBottomBar(
             quickActions.forEach { action ->
                 key(action) {
                     when (action) {
+                        ViewerQuickAction.TOGGLE_SHUFFLE -> if (onToggleShuffle != null) {
+                            ViewerOrderButton(currentMedia, action, shuffleActive, enabled, followTheme, onToggleShuffle)
+                        }
+                        ViewerQuickAction.GROUP_ORIENTATION -> if (onToggleOrientation != null) {
+                            ViewerOrderButton(currentMedia, action, orientationGroupingActive, enabled && orientationReady, followTheme, onToggleOrientation)
+                        }
                         ViewerQuickAction.SHARE -> if (capabilities.share) {
                             ShareButton(
                                 media = currentMedia,
@@ -273,4 +306,43 @@ fun <T : Media> MediaViewQuickBottomBar(
         }
     }
     }
+}
+
+
+/** The active mode displays a struck-through icon: tapping it restores the ordinary order. */
+@Composable
+private fun <T : Media> ViewerOrderButton(
+    media: T,
+    action: ViewerQuickAction,
+    active: Boolean,
+    enabled: Boolean,
+    followTheme: Boolean,
+    onToggle: () -> Unit,
+) {
+    val title = stringResource(
+        if (action == ViewerQuickAction.TOGGLE_SHUFFLE) {
+            if (active) UiRes.string.viewer_disable_shuffle else UiRes.string.viewer_enable_shuffle
+        } else {
+            if (active) UiRes.string.viewer_disable_orientation else UiRes.string.viewer_enable_orientation
+        }
+    )
+    val color = if (followTheme) LocalContentColor.current else Color.White
+    MediaViewButton(
+        currentMedia = media,
+        imageVector = action.icon,
+        title = title,
+        enabled = enabled,
+        followTheme = followTheme,
+        iconModifier = if (active) Modifier.drawWithContent {
+            drawContent()
+            drawLine(
+                color = color.copy(alpha = if (enabled) 1f else 0.5f),
+                start = Offset(size.width * 0.12f, size.height * 0.12f),
+                end = Offset(size.width * 0.88f, size.height * 0.88f),
+                strokeWidth = size.width * 0.09f,
+                cap = StrokeCap.Round,
+            )
+        } else Modifier,
+        onItemClick = { onToggle() },
+    )
 }

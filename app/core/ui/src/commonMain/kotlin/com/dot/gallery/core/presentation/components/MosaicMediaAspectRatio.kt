@@ -6,4 +6,4 @@ import com.dot.gallery.domain.model.Media
 
 /** Snapshot dimensions in batches before layout, never as a side effect of cell composition. */
 @Composable
-internal expect fun rememberMosaicMediaAspectRatios(media: List<Media>, enabled: Boolean): State<Map<Long, Float>?>
+expect fun rememberMosaicMediaAspectRatios(media: List<Media>, enabled: Boolean): State<Map<Long, Float>?>

@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.Badge
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -159,7 +160,7 @@ fun TimelineNavActions(extraItems: List<OptionItem> = emptyList()) {
         ModalBottomSheet(
             sheetState = sheetState.sheetState,
             onDismissRequest = { scope.launch { sheetState.hide() } },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            containerColor = BottomSheetDefaults.ContainerColor,
             tonalElevation = 0.dp,
             dragHandle = { DragHandle() },
             contentWindowInsets = { WindowInsets(0, 0, 0, 0) },

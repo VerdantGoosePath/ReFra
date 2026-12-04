@@ -19,7 +19,7 @@ private data class DimensionKey(val uri: Uri, val timestamp: Long, val size: Lon
 private val ratioCache = LruCache<DimensionKey, Float>(20_000)
 
 @Composable
-internal actual fun rememberMosaicMediaAspectRatios(media: List<Media>, enabled: Boolean): State<Map<Long, Float>?> {
+actual fun rememberMosaicMediaAspectRatios(media: List<Media>, enabled: Boolean): State<Map<Long, Float>?> {
     val resolver = LocalContext.current.contentResolver
     val result = remember(media, enabled, resolver) { mutableStateOf<Map<Long, Float>?>(if (enabled) null else emptyMap()) }
     LaunchedEffect(result) {

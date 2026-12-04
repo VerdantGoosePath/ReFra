@@ -18,6 +18,8 @@ import androidx.compose.material.icons.outlined.ImageSearch
 import androidx.compose.material.icons.outlined.RestoreFromTrash
 import androidx.compose.material.icons.outlined.ScreenRotationAlt
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Shuffle
+import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.ui.graphics.vector.ImageVector
 import kotlinx.serialization.Serializable
 import org.jetbrains.compose.resources.StringResource
@@ -46,6 +48,10 @@ import com.dot.gallery.core.ui.generated.resources.rotate
 import com.dot.gallery.core.ui.generated.resources.share
 import com.dot.gallery.core.ui.generated.resources.trash
 import com.dot.gallery.core.ui.generated.resources.visual_search
+import com.dot.gallery.core.ui.generated.resources.viewer_toggle_shuffle
+import com.dot.gallery.core.ui.generated.resources.viewer_group_orientation
+import com.dot.gallery.core.ui.generated.resources.viewer_shuffle_description
+import com.dot.gallery.core.ui.generated.resources.viewer_orientation_description
 
 /**
  * One action that can live in the media viewer's quick-action chrome — the bottom
@@ -106,6 +112,14 @@ enum class ViewerQuickAction(
     TRASH(
         labelRes = Res.string.trash,
         descriptionRes = Res.string.action_desc_trash_item,
+    ),
+    TOGGLE_SHUFFLE(
+        labelRes = Res.string.viewer_toggle_shuffle,
+        descriptionRes = Res.string.viewer_shuffle_description,
+    ),
+    GROUP_ORIENTATION(
+        labelRes = Res.string.viewer_group_orientation,
+        descriptionRes = Res.string.viewer_orientation_description,
     );
 
     val icon: ImageVector
@@ -122,5 +136,7 @@ enum class ViewerQuickAction(
             EDIT -> Icons.Outlined.Edit
             ROTATE -> Icons.Outlined.ScreenRotationAlt
             TRASH -> Icons.Outlined.DeleteOutline
+            TOGGLE_SHUFFLE -> Icons.Outlined.Shuffle
+            GROUP_ORIENTATION -> Icons.Outlined.ViewAgenda
         }
 }

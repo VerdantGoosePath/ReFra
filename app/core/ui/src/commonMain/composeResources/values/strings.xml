@@ -178,4 +178,12 @@
     <string name="timeline_open_place">Show photos taken in %1$s</string>
     <string name="timeline_open_months">Show all months</string>
     <string name="timeline_select_month">Select %1$s</string>
+    <string name="viewer_toggle_shuffle">Toggle shuffle</string>
+    <string name="viewer_group_orientation">Group by orientation</string>
+    <string name="viewer_shuffle_description">Shuffle the normal viewer swipe order; toggle again to restore the original order.</string>
+    <string name="viewer_orientation_description">Put media of the current orientation first, keeping the original sort within each group.</string>
+    <string name="viewer_enable_shuffle">Enable shuffle</string>
+    <string name="viewer_disable_shuffle">Disable shuffle</string>
+    <string name="viewer_enable_orientation">Group by current orientation</string>
+    <string name="viewer_disable_orientation">Restore original orientation order</string>
 </resources>

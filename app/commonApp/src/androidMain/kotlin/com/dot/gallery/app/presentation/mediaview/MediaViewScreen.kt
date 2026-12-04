@@ -290,6 +290,10 @@ import com.dot.gallery.feature.viewer.MediaViewViewModel.MediaViewEvent
 import com.dot.gallery.app.presentation.util.ViewScreenConstants.BOTTOM_BAR_HEIGHT
 import com.dot.gallery.app.presentation.util.ViewScreenConstants.ImageOnly
 import com.dot.gallery.core.ui.mediaview.ViewerActionPlacement
+import com.dot.gallery.core.ui.mediaview.ViewerQuickAction
+import com.dot.gallery.core.ui.mediaview.viewerActionBarConfigKey
+import com.dot.gallery.core.presentation.components.rememberMosaicMediaAspectRatios
+import kotlin.random.Random
 import com.dot.gallery.core.ui.mediaview.VisualSearchTarget
 import com.dot.gallery.core.presentation.components.util.swipe
 import com.dot.gallery.core.ViewerExitVisual
@@ -1090,21 +1094,34 @@ fun <T : Media> MediaViewScreen(
         // pagerMedia is already de-duplicated by id when built in mapMediaToItem (on Dispatchers.IO),
         // so only the raw `media` fallback needs distinctBy. Skipping it on the common path avoids an
         // O(n) list + HashSet allocation on the composition thread when opening large libraries.
-        val pagerItems by rememberedDerivedState(
-            mediaState.value,
-            pendingTrashIds,
-            slideshowActive
-        ) {
+        val normalPagerItems by rememberedDerivedState(mediaState.value, pendingTrashIds) {
             val pager = mediaState.value.pagerMedia
-            val items =
-                if (pager.isNotEmpty()) pager else mediaState.value.media.distinctBy { it.id }
-            val filtered =
-                if (pendingTrashIds.isEmpty()) items else items.filter { it.id !in pendingTrashIds }
-            // While the slideshow is active, follow the computed playlist order (filtered/reversed/
-            // randomized) so advancing is always the next page and looping wraps to index 0.
+            val items = if (pager.isNotEmpty()) pager else mediaState.value.media.distinctBy { it.id }
+            if (pendingTrashIds.isEmpty()) items else items.filter { it.id !in pendingTrashIds }
+        }
+        // Viewer navigation order is session-local and never writes the source sort preferences.
+        // Shuffle and orientation grouping are mutually exclusive, so either toggle restores
+        // the original source order when switched off.
+        var viewerSwipeOrder by remember(viewerEntryKey) { mutableStateOf(ViewerSwipeOrder.ORIGINAL) }
+        var viewerShuffleSeed by remember(viewerEntryKey) { mutableStateOf(0L) }
+        var viewerOrientationRatios by remember(viewerEntryKey) { mutableStateOf(emptyMap<Long, Float>()) }
+        val actionBarConfig by rememberPreference(viewerActionBarConfigKey)
+        val orientationActionConfigured = ViewerQuickAction.GROUP_ORIENTATION in
+            (actionBarConfig.actions + actionBarConfig.topActions)
+        // Query MediaStore dimensions in batches only if the orientation action is configured.
+        // The existing metadata cache supplies dimensions for non-MediaStore media.
+        val viewerDimensions by rememberMosaicMediaAspectRatios(
+            media = mediaState.value.media,
+            enabled = orientationActionConfigured && !slideshowActive && !isStandalone,
+        )
+        val pagerItems by rememberedDerivedState(
+            normalPagerItems, slideshowActive, viewerSwipeOrder, viewerShuffleSeed, viewerOrientationRatios
+        ) {
             if (slideshowActive && slideshowConfig != null) {
-                buildSlideshowOrder(filtered, slideshowConfig, mediaId, slideshowSeed)
-            } else filtered
+                buildSlideshowOrder(normalPagerItems, slideshowConfig, mediaId, slideshowSeed)
+            } else buildViewerSwipeOrder(
+                normalPagerItems, viewerSwipeOrder, viewerShuffleSeed, viewerOrientationRatios, Media::id,
+            )
         }
 
         val initialSelection by rememberedDerivedState(
@@ -1152,6 +1169,7 @@ fun <T : Media> MediaViewScreen(
         // Group members for the current page's media
         val currentGroupMembers by rememberedDerivedState(
             mediaState.value,
+            pagerItems,
             currentPage,
             pendingTrashIds
         ) {
@@ -1197,6 +1215,8 @@ fun <T : Media> MediaViewScreen(
 
         val currentMedia by rememberedDerivedState(
             mediaState.value,
+            pagerItems,
+            currentGroupMembers,
             currentPage,
             selectedMemberOverrideId
         ) {
@@ -1207,6 +1227,66 @@ fun <T : Media> MediaViewScreen(
                 currentGroupMembers.firstOrNull() ?: pagerItem
             }
         }
+
+        fun viewerAspectRatio(media: Media): Float? {
+            viewerDimensions?.get(media.id)?.let { return it }
+            val metadata = metadataState.value.metadataMap[media.id] ?: return null
+            val width = if (media.isVideo) metadata.videoWidth else metadata.imageWidth
+            val height = if (media.isVideo) metadata.videoHeight else metadata.imageHeight
+            return if (width != null && height != null && width > 0 && height > 0) {
+                width.toFloat() / height
+            } else null
+        }
+
+        fun applyViewerSwipeOrder(
+            order: ViewerSwipeOrder,
+            seed: Long = viewerShuffleSeed,
+            ratios: Map<Long, Float> = viewerOrientationRatios,
+        ) {
+            if (slideshowActive || pagerState.isScrollInProgress || !initialPageSetup) return
+            // A group page is keyed by its representative even when a different member is shown.
+            val anchorId = pagerItems.getOrNull(pagerState.currentPage)?.id ?: return
+            val reordered = buildViewerSwipeOrder(normalPagerItems, order, seed, ratios, Media::id)
+            val targetPage = reordered.indexOfFirst { it.id == anchorId }
+            if (targetPage < 0) return
+            viewerShuffleSeed = seed
+            viewerOrientationRatios = ratios
+            viewerSwipeOrder = order
+            // Request the destination for the same layout pass that consumes the reordered list.
+            // Updating the selected-member page with it preserves the open group member as well.
+            selectedMemberPage = targetPage
+            currentPage = targetPage
+            pagerState.requestScrollToPage(targetPage)
+        }
+        val shuffleActive = viewerSwipeOrder == ViewerSwipeOrder.SHUFFLED
+        val orientationGroupingActive = viewerSwipeOrder == ViewerSwipeOrder.PORTRAIT_FIRST ||
+            viewerSwipeOrder == ViewerSwipeOrder.LANDSCAPE_FIRST
+        val canChangeSwipeOrder = !isStandalone && !slideshowActive && normalPagerItems.size > 1
+        val orientationReady = orientationGroupingActive ||
+            (viewerDimensions != null && currentMedia?.let(::viewerAspectRatio) != null)
+        val onToggleShuffle: (() -> Unit)? = if (canChangeSwipeOrder) ({
+            if (shuffleActive) applyViewerSwipeOrder(ViewerSwipeOrder.ORIGINAL)
+            else applyViewerSwipeOrder(ViewerSwipeOrder.SHUFFLED, seed = Random.nextLong())
+        }) else null
+        val onToggleOrientation: (() -> Unit)? = if (canChangeSwipeOrder) ({
+            if (orientationGroupingActive) {
+                applyViewerSwipeOrder(ViewerSwipeOrder.ORIGINAL)
+            } else {
+                val ratio = currentMedia?.let(::viewerAspectRatio)
+                if (ratio != null && viewerDimensions != null) {
+                    val ratios = normalPagerItems.mapNotNull { media ->
+                        viewerAspectRatio(media)?.let { media.id to it }
+                    }.toMap().toMutableMap()
+                    // If a non-representative group member is open, use its orientation for this
+                    // page so it belongs to the orientation selected by the user.
+                    pagerItems.getOrNull(pagerState.currentPage)?.id?.let { ratios[it] = ratio }
+                    applyViewerSwipeOrder(
+                        if (ratio < 1f) ViewerSwipeOrder.PORTRAIT_FIRST else ViewerSwipeOrder.LANDSCAPE_FIRST,
+                        ratios = ratios,
+                    )
+                }
+            }
+        }) else null
 
         LaunchedEffect(currentMedia?.id) {
             currentMedia?.id?.let(onCurrentMediaChange)
@@ -1849,7 +1929,7 @@ fun <T : Media> MediaViewScreen(
         // Cloud media is skipped: its viewer preview uses a different request and costs network.
         val mediaPrefetcher = LocalMediaPrefetcher.current
         if (mediaPrefetcher != null) {
-            LaunchedEffect(mediaState.value) {
+            LaunchedEffect(mediaState.value, viewerSwipeOrder, viewerShuffleSeed) {
                 snapshotFlow { pagerState.settledPage }.collectLatest { page ->
                     val items = pagerItems
                     neighbourPrefetchOrder(page, items.size).forEach { index ->
@@ -3090,6 +3170,11 @@ fun <T : Media> MediaViewScreen(
                             placement = placement,
                             castButton = castSlot,
                             onRotate = rotateAction,
+                            shuffleActive = shuffleActive,
+                            orientationGroupingActive = orientationGroupingActive,
+                            orientationReady = orientationReady,
+                            onToggleShuffle = onToggleShuffle,
+                            onToggleOrientation = onToggleOrientation,
                             followThemeOverride = followTheme,
                         )
                     }
@@ -3510,6 +3595,11 @@ fun <T : Media> MediaViewScreen(
                                             onTrashConfirmed = onTrashConfirmed,
                                             castButton = castSlot,
                                             onRotate = rotateAction,
+                                            shuffleActive = shuffleActive,
+                                            orientationGroupingActive = orientationGroupingActive,
+                                            orientationReady = orientationReady,
+                                            onToggleShuffle = onToggleShuffle,
+                                            onToggleOrientation = onToggleOrientation,
                                         )
                                     }
                                 }
