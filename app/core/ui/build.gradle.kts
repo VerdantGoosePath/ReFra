@@ -77,6 +77,7 @@ kotlin {
             implementation(libs.haze.glass.material3)
         }
         androidMain.dependencies {
+            implementation(libs.androidx.media3.exoplayer)
             implementation(libs.androidx.core.ktx)
             implementation(libs.compose.activity)
             implementation(libs.androidx.lifecycle.runtime.ktx)

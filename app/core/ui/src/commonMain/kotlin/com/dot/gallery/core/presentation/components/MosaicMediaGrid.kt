@@ -485,8 +485,21 @@ fun <T : Media> MosaicMediaGrid(
         }
         // publish debounced scroll-motion for the mosaic grid too.
         val thumbnailMotion = rememberThumbnailMotionState({ gridState.isScrollInProgress })
+        val autoplay = rememberGridVideoSession(gridState, selectedMedia, canScroll, displayItems) {
+            displayItems.associate { item ->
+                val members = when (item) {
+                    is MosaicDisplayItem.HeaderItem -> emptyList()
+                    is MosaicDisplayItem.BigTileItem -> listOf(item.mediaItem)
+                    is MosaicDisplayItem.SingleItem -> listOf(item.mediaItem)
+                    is MosaicDisplayItem.PairTileItem -> item.mediaItems
+                    is MosaicDisplayItem.QuadTileItem -> item.mediaItems
+                }
+                item.key to members.filter { it.media.gridPreviewEligible() }.map { it.media.id }
+            }
+        }
         key(safeColumns) {
         CompositionLocalProvider(
+            LocalGridVideoSession provides autoplay,
             LocalMediaCellState provides cellState,
             LocalThumbnailMotion provides thumbnailMotion,
         ) {

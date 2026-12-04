@@ -210,6 +210,7 @@ object SettingsKeys {
     val groupBurstSequences = PrefKey.bool("group_burst_sequences", default = true)
     val groupCloudLocal = PrefKey.bool("group_cloud_local", default = true)
     val allowGifAnimation = PrefKey.bool("allow_gif_animation", default = true)
+    val gridVideoAutoplay = PrefKey.serializable("grid_video_autoplay", GridVideoAutoplay(), GridVideoAutoplay.serializer())
     val showFilterButton = PrefKey.bool("show_filter_button", default = true)
     /** Keeps the timeline's filters in [savedTimelineFilter] instead of resetting them on leave. */
     val rememberTimelineFilters = PrefKey.bool("remember_timeline_filters", default = false)

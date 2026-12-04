@@ -400,8 +400,13 @@ private fun <T : Media> GridPinchZoomScope.MediaGridContentWithHeaders(
         // publish debounced scroll-motion so cells load the cheap MOTION tier
         // during a fling and refine only once the grid settles.
         val thumbnailMotion = rememberThumbnailMotionState({ gridState.isScrollInProgress })
+        val autoplay = rememberGridVideoSession(gridState, selectedMedia, canScroll, mappedData) {
+            mappedData.filterIsInstance<MediaItem.MediaViewItem<T>>().filter { it.media.gridPreviewEligible() }
+                .associate { it.key to listOf(it.media.id) }
+        }
         key(gridCells) {
         CompositionLocalProvider(
+            LocalGridVideoSession provides autoplay,
             LocalMediaCellState provides cellState,
             LocalThumbnailMotion provides thumbnailMotion,
         ) {
@@ -591,8 +596,12 @@ private fun <T : Media> GridPinchZoomScope.MediaGridContent(
     // publish debounced scroll-motion for the header-less media grid too.
     val thumbnailMotion = rememberThumbnailMotionState({ gridState.isScrollInProgress })
 
+    val autoplay = rememberGridVideoSession(gridState, selectedMedia, canScroll, items) {
+        items.filter { it.gridPreviewEligible() }.associate { it.key to listOf(it.id) }
+    }
     key(gridCells) {
     CompositionLocalProvider(
+        LocalGridVideoSession provides autoplay,
         LocalMediaCellState provides cellState,
         LocalThumbnailMotion provides thumbnailMotion,
     ) {

@@ -321,6 +321,20 @@ private fun <T : Media> MediaImageTile(
             contentScale = if (fitThumbnail) ContentScale.Fit else ContentScale.Crop,
             signature = thumbnailSignature
         )
+        val autoplay = LocalGridVideoSession.current
+        if (autoplay != null && media.gridPreviewEligible() && rotation == null) {
+            val playing by remember(autoplay, media.id) { derivedStateOf { media.id in autoplay.active.value } }
+            if (playing) GridVideoPreview(
+                media, autoplay.config, fitThumbnail,
+                Modifier.fillMaxSize().graphicsLayer {
+                    val inset = selectedSize.toPx()
+                    val min = size.minDimension
+                    val factor = if (min > 0f) ((min - inset * 2f) / min).coerceIn(0f, 1f) else 1f
+                    scaleX = factor
+                    scaleY = factor
+                }.clip(roundedShape)
+            )
+        }
         if (rotation != null && rotationDone) {
             renderer.RenderImage(
                 modifier = Modifier
