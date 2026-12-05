@@ -67,11 +67,29 @@ jobs:
       - name: Configure Gradle
         run: |
           chmod +x ./gradlew
-          echo "org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8" >> gradle.properties
-          echo "org.gradle.workers.max=2" >> gradle.properties
+          # Public Linux runners normally provide 4 vCPUs and 16 GB RAM.
+          # Give R8/Gradle more heap without increasing the combined JVM heap budget.
+          # Scale back on smaller runners rather than risk exhausting system memory.
+          cores="$(nproc)"
+          memory_kib="$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)"
+          if (( cores >= 4 && memory_kib >= 13 * 1024 * 1024 )); then
+            gradle_heap=6g
+            kotlin_heap=4g
+            workers=4
+          else
+            gradle_heap=4g
+            kotlin_heap=3g
+            workers=2
+          fi
+          echo "Runner: $cores CPUs, $((memory_kib / 1024)) MiB RAM"
+          echo "Gradle heap: $gradle_heap; Kotlin heap: $kotlin_heap; workers: $workers"
+          free -h
+          printf 'org.gradle.jvmargs=-Xmx%s -Dfile.encoding=UTF-8\n' "$gradle_heap" >> gradle.properties
+          printf 'kotlin.daemon.jvmargs=-Xmx%s\n' "$kotlin_heap" >> gradle.properties
+          printf 'org.gradle.workers.max=%s\n' "$workers" >> gradle.properties
           echo "OFFLINE=true" >> app.properties
       - name: Build signed ARM64 release APK
-        run: ./gradlew --build-cache --console=plain -Prefra.editorAbi=arm64-v8a :app:androidApp:assembleArm64-v8aNoMLRelease
+        run: ./gradlew --build-cache --profile --console=plain -Prefra.editorAbi=arm64-v8a :app:androidApp:assembleArm64-v8aNoMLRelease
         env:
           SIGNING_KEY_ALIAS: ${{ secrets.REFRA_SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.REFRA_SIGNING_KEY_PASSWORD }}
@@ -101,4 +119,13 @@ jobs:
           name: Refra-Fork-arm64-signed-release
           path: app/androidApp/build/outputs/apk-renamed/**/*.apk
           if-no-files-found: error
+          retention-days: 14
+      - name: Upload Gradle task timing report
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: Refra-Gradle-build-profile
+          path: build/reports/profile/
+          if-no-files-found: warn
           retention-days: 14
