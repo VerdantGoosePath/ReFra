@@ -136,7 +136,6 @@ fun AlbumsScreen(
         onCollectionDelete = onCollectionDelete,
         onCollectionTogglePin = onCollectionTogglePin,
         onCollectionEditAlbums = onCollectionEditAlbums,
-                                    onChangeCover = onCollectionChangeCover,
         onCollectionChangeCover = onCollectionChangeCover,
         onCreateCollection = onCreateCollection,
         onMoveToSection = onMoveToSection,
